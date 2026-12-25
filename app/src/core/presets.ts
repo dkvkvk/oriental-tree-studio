@@ -1,9 +1,9 @@
 import type { FieldMode, PresetV2, ShapeKey, ThemeKey, TuneState } from '../types/aurora';
 
-export const THEME_KEYS: ThemeKey[] = ['cinnabar', 'landscape', 'celadon', 'peach', 'guochao'];
-export const SHAPE_KEYS: ShapeKey[] = ['knot', 'lantern', 'plum', 'jade', 'taiji', 'calligraphy'];
+export const THEME_KEYS: ThemeKey[] = ['landscape', 'cinnabar', 'celadon', 'peach', 'guochao'];
+export const SHAPE_KEYS: ShapeKey[] = ['calm', 'wind', 'lanterns', 'plum', 'aura', 'blessing'];
 
-/** 兼容旧版 Western 主题键值，保证历史预设与链接零报错过渡 */
+/** 兼容旧版主题键值，保证历史预设与链接零报错过渡 */
 export const LEGACY_THEME_MAP: Record<string, ThemeKey> = {
   classic: 'cinnabar',
   ice: 'celadon',
@@ -12,14 +12,19 @@ export const LEGACY_THEME_MAP: Record<string, ThemeKey> = {
   cyber: 'guochao'
 };
 
-/** 兼容旧版形态键值，保证历史预设与 ?shape= 链接零报错过渡 */
+/** 兼容旧版形态键值，平滑映射至「古松永驻 × 诗意招景」境象 */
 export const LEGACY_SHAPE_MAP: Record<string, ShapeKey> = {
-  heart: 'knot',
-  star: 'lantern',
+  heart: 'wind',
+  knot: 'wind',
+  star: 'lanterns',
+  lantern: 'lanterns',
   flake: 'plum',
-  wreath: 'jade',
-  galaxy: 'taiji',
-  text: 'calligraphy'
+  wreath: 'aura',
+  jade: 'aura',
+  galaxy: 'calm',
+  taiji: 'calm',
+  text: 'blessing',
+  calligraphy: 'blessing'
 };
 
 export const TUNE_LIMITS: Record<keyof TuneState, [number, number]> = {
@@ -34,7 +39,7 @@ export const TUNE_LIMITS: Record<keyof TuneState, [number, number]> = {
 };
 
 export const DEFAULT_TUNE: TuneState = {
-  count: 26000, speed: 1, bright: 1, contrast: 1, size: 1, glow: 0.55, photoSize: 1, photoOpacity: 0.92
+  count: 26000, speed: 1, bright: 1, contrast: 1, size: 1, glow: 0.42, photoSize: 1, photoOpacity: 0.92
 };
 
 function clamp(v: number, min: number, max: number): number {
@@ -42,13 +47,13 @@ function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
 }
 
-export function resolveThemeKey(value: unknown, fallback: ThemeKey = 'cinnabar'): ThemeKey {
+export function resolveThemeKey(value: unknown, fallback: ThemeKey = 'landscape'): ThemeKey {
   if (typeof value !== 'string') return fallback;
   if ((THEME_KEYS as readonly string[]).includes(value)) return value as ThemeKey;
   return LEGACY_THEME_MAP[value] ?? fallback;
 }
 
-export function resolveShapeKey(value: unknown, fallback: ShapeKey = 'calligraphy'): ShapeKey {
+export function resolveShapeKey(value: unknown, fallback: ShapeKey = 'calm'): ShapeKey {
   if (typeof value !== 'string') return fallback;
   if ((SHAPE_KEYS as readonly string[]).includes(value)) return value as ShapeKey;
   return LEGACY_SHAPE_MAP[value] ?? fallback;
@@ -71,8 +76,8 @@ export function normalizePreset(raw: unknown): PresetV2 {
   const power = src.field?.power;
   return {
     v: 2,
-    theme: resolveThemeKey(src.theme, 'cinnabar'),
-    shape: resolveShapeKey(src.shape, 'calligraphy'),
+    theme: resolveThemeKey(src.theme, 'landscape'),
+    shape: resolveShapeKey(src.shape, 'calm'),
     field: {
       mode: (mode === 1 || mode === 2 || mode === 3 ? mode : 0) as FieldMode,
       power: typeof power === 'number' ? clamp(power, 0, 2) : 1

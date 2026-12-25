@@ -13,75 +13,88 @@ import { benchRecord, benchCount } from '../dev/bench';
 import { FboParticles } from '../webgl/fboParticles';
 import { GestureController } from '../core/gestureController';
 import { SHAPE_KEYS, resolveShapeKey, resolveThemeKey } from '../core/presets';
+import { createPineSculpture } from '../scene/pineSculpture';
+import { createMirrorWater } from '../scene/mirrorWater';
+import { createSkyCalligraphy } from '../scene/skyCalligraphy';
+import { samplePineCanopy, paintPineCanopy } from '../scene/pineCanopy';
+import { createNightSky, createPlumSnow, createSongMountains, createSkyLanterns } from '../scene/pineEnvironment';
 
 const $ = (id) => document.getElementById(id);
+const onEl = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const damp = (a, b, l, dt) => a + (b - a) * (1 - Math.exp(-l * dt));
 const rand = (a, b) => a + Math.random() * (b - a);
 const softstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-const IS_TOUCH = matchMedia('(hover:none)').matches;
-const LOW = IS_TOUCH || innerWidth < 820;
-const Q = LOW ? 0.55 : 1;
+const IS_TOUCH = matchMedia('(hover:none) and (pointer:coarse)').matches || navigator.maxTouchPoints > 0 && innerWidth < 1024;
+const IS_MOBILE = IS_TOUCH || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+document.body.classList.toggle('is-mobile', IS_MOBILE);
+
+const LOW = IS_MOBILE || innerWidth < 820;
+const Q = LOW ? 0.58 : 1;
 let TREE_N = Math.round(26000 * Q);
-const SKY_N = Math.round(4200 * Q);
-const SNOW_N = Math.round(2800 * Q);
-const LANTERN_N = LOW ? 20 : 36;
+const SKY_N = Math.round(2800 * Q);
+const SNOW_N = Math.round(3200 * Q);
+const LANTERN_N = LOW ? 28 : 54;
 const FW_MAX = LOW ? 1500 : 2800;
-const H = 11.2, R = 4.75, FINIAL_Y = H + 0.95;
 
 const canvas = $('scene');
 let renderer = null;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 } catch (err) {
-  $('loader').innerHTML = '<div style="padding:40px;text-align:center;color:#9fb4cf;font-size:14px;line-height:2">' +
+  $('loader').innerHTML = '<div style="padding:40px;text-align:center;color:#d8c9ae;font-size:14px;line-height:2">' +
     '这个页面需要 WebGL 支持。<br>请用最新的 Chrome / Edge / Safari 打开，或在设置里开启硬件加速。</div>';
   throw err;
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, LOW ? 1.2 : 1.5));
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, LOW ? 1.25 : 1.5));
 renderer.setSize(innerWidth, innerHeight);
-renderer.setClearColor(0x02040a, 1);
+renderer.setClearColor(0x010203, 1);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 400);
 
-// 竖屏（手机）时视野更窄，按比例把机位往后退，让整棵树完整入画
+// 竖屏（手机）时按比例平稳拉远机位，让宽幅迎客苍松、满月与水面灯影完整入画
 function fitFactor() {
   const aspect = innerWidth / innerHeight;
-  return aspect >= 1 ? 1 : Math.min(1.95, Math.pow(1 / aspect, 0.75));
+  return aspect >= 1 ? 1 : Math.min(2.60, Math.pow(1.12 / aspect, 0.90));
 }
 let FIT = fitFactor();
-let BASE_D = 27 * FIT;
-let DIST_MIN = BASE_D * 0.68;
-let DIST_MAX = BASE_D * 1.72;
-camera.position.set(0, 5.6, BASE_D);
+let BASE_D = 27.2 * FIT;
+let DIST_MIN = BASE_D * 0.56;
+let DIST_MAX = BASE_D * 1.68;
+camera.position.set(0, 4.9, BASE_D);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth * 0.62, innerHeight * 0.62), LOW ? 0.42 : 0.55, 0.45, 0.46);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth * 0.62, innerHeight * 0.62), LOW ? 0.34 : 0.42, 0.40, 0.56);
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 
 const U = {
   uTime: { value: 0 }, uPixel: { value: 1 },
   uBright: { value: 1 }, uContrast: { value: 1 }, uSizeK: { value: 1 },
-  uSnowCol: { value: new THREE.Color(0xfff6e8) },
-  uPetalCol: { value: new THREE.Color(0xff5b6e) },
-  uMountA: { value: new THREE.Color(0x160b0f) },
-  uMountB: { value: new THREE.Color(0x3a1814) },
-  uMountMist: { value: new THREE.Color(0x7c3e26) },
-  uMountRim: { value: new THREE.Color(0xffb85c) },
-  uGroundCol: { value: new THREE.Color(0x4a1612) },
-  uGroundHi: { value: new THREE.Color(0xffc966) },
-  uLanternCol: { value: new THREE.Color(0xffa640) }
+  uSnowCol: { value: new THREE.Color(0xf4f8f2) },
+  uPetalCol: { value: new THREE.Color(0xe82838) },
+  uMountA: { value: new THREE.Color(0x041212) },
+  uMountB: { value: new THREE.Color(0x133b35) },
+  uMountMist: { value: new THREE.Color(0x5c7576) },
+  uMountRim: { value: new THREE.Color(0xc4ac6c) },
+  uLanternCol: { value: new THREE.Color(0xff9f38) },
+  uPlumBoost: { value: 0 },
+  uLanternSurge: { value: 0 },
+  uAuraBoost: { value: 0 }
 };
 function syncPixel() { U.uPixel.value = renderer.getPixelRatio() * innerHeight * 0.55; }
 syncPixel();
+
+let pineSculpture = null;
+let mirrorWater = null;
+let skyCalligraphy = null;
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -89,82 +102,97 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
   bloomPass.setSize(innerWidth * 0.62, innerHeight * 0.62);
+  if (mirrorWater) mirrorWater.resize(innerWidth, innerHeight);
   syncPixel();
-  // 横竖屏切换后重新算基线机位，按比例把当前距离一起挪动
   const next = fitFactor();
   if (next !== FIT) {
     const k = next / FIT;
-    FIT = next; BASE_D = 27 * FIT; DIST_MIN = BASE_D * 0.68; DIST_MAX = BASE_D * 1.72;
+    FIT = next; BASE_D = 27.2 * FIT; DIST_MIN = BASE_D * 0.56; DIST_MAX = BASE_D * 1.68;
     S.dist *= k; S.distT *= k;
   }
 });
 
 /* ============================================================
-   2. 五套国风传统色盘
+   2. 五套东方美学色盘（默认：千里江山 · 迎客苍松）
    ============================================================ */
 const THEMES = {
-  cinnabar: {
-    label: '朱砂鎏金',
-    clear: 0x050204,
-    foA: 0x3b0a0e, foB: 0xd93829, foC: 0xfff1d6,
-    band: 0xffd166, bandB: 0xfff6dc, trunk: 0x6b3a24,
-    orn: [0xff3b30, 0xffd166, 0x2ec49f, 0xff9f43, 0xfff3d6],
-    lanternBody: 0xe62e2d, lanternCore: 0xfff2b2, lanternGold: 0xffcb57, tassel: 0xff453a,
-    star: 0xffe49e, snow: 0xfff5e6, petal: 0xff5e6c,
-    mountA: 0x16090c, mountB: 0x421512, mountMist: 0x8f4326, mountRim: 0xffbe66,
-    groundCol: 0x40120f, groundHi: 0xffc864, lanternBg: 0xffaa44,
-    fw: [[0xffd166, 0xfff6d6, 0xff8c42], [0xff4b4b, 0xffe0d6, 0xffb347], [0x58e2b8, 0xfff9e6, 0xffd166]]
-  },
   landscape: {
     label: '千里江山',
-    clear: 0x020608,
-    foA: 0x072e27, foB: 0x2ec49f, foC: 0xe6fff5,
-    band: 0xf4cf72, bandB: 0xfff6dc, trunk: 0x5c4228,
-    orn: [0xe64539, 0x2b7fff, 0xf4cf72, 0xe8c547, 0xf0fff8],
-    lanternBody: 0xd93829, lanternCore: 0xfff0b0, lanternGold: 0xf4cf72, tassel: 0xe64539,
-    star: 0xfff0b8, snow: 0xeefcf8, petal: 0xff8fa3,
-    mountA: 0x051a1c, mountB: 0x124743, mountMist: 0x3b8c7c, mountRim: 0xe8cf82,
-    groundCol: 0x0a2e2a, groundHi: 0xf0cb6e, lanternBg: 0xffc46b,
-    fw: [[0xf4cf72, 0xfff7dc, 0x45d9b0], [0x45a3ff, 0xe6fff8, 0x2ec49f], [0xff6b57, 0xffe6cc, 0xf4cf72]]
+    clear: 0x010203,
+    foA: 0x05241d, foB: 0x1ca68e, foC: 0xffe494,
+    band: 0xffd268, bandB: 0xfff5d4,
+    barkDark: 0x120a05, barkMid: 0x4c321a, goldVein: 0xffd068,
+    lanternBody: 0xe62c1e, lanternCore: 0xfff2b8, lanternGold: 0xf4c25a, tassel: 0xc91b18,
+    ribbonA: 0x1a726d, ribbonB: 0x62d6c4, ribbonGold: 0xffd87c, moonGlow: 0xffe09c,
+    sealRed: 0xe83226,
+    snow: 0xf4f8f0, petal: 0xe82838,
+    mountA: 0x041212, mountB: 0x143e36, mountMist: 0x647d7e, mountRim: 0xc8b272,
+    waterTint: 0x020506, shimmerTint: 0xe0b562, lanternBg: 0xff9f38,
+    orn: [0xe62c1e, 0xffd268, 0x1ca68e, 0x62d6c4, 0xfff5d4],
+    fw: [[0xffd268, 0xfff5d4, 0xff9f42], [0xe83226, 0xffd8b8, 0xffb347], [0x42d6b4, 0xf2fff8, 0xffd268]]
+  },
+  cinnabar: {
+    label: '朱砂鎏金',
+    clear: 0x030102,
+    foA: 0x2d090c, foB: 0xc93024, foC: 0xffe8a8,
+    band: 0xffd166, bandB: 0xfff4d6,
+    barkDark: 0x160908, barkMid: 0x4d261a, goldVein: 0xffcf64,
+    lanternBody: 0xf02e24, lanternCore: 0xfff5c4, lanternGold: 0xffce5c, tassel: 0xd9201a,
+    ribbonA: 0x8c1b1d, ribbonB: 0xe64d3b, ribbonGold: 0xffd878, moonGlow: 0xffd688,
+    sealRed: 0xf2382b,
+    snow: 0xfff4e6, petal: 0xff5a66,
+    mountA: 0x140709, mountB: 0x3b1514, mountMist: 0x7a4236, mountRim: 0xe3b166,
+    waterTint: 0x050203, shimmerTint: 0xf0bc60, lanternBg: 0xffaa44,
+    orn: [0xff3b30, 0xffd166, 0x2ec49f, 0xff9f43, 0xfff3d6],
+    fw: [[0xffd166, 0xfff6d6, 0xff8c42], [0xff4b4b, 0xffe0d6, 0xffb347], [0x58e2b8, 0xfff9e6, 0xffd166]]
   },
   celadon: {
     label: '青花月白',
-    clear: 0x02050c,
-    foA: 0x09223d, foB: 0x5ca9e6, foC: 0xeef9ff,
-    band: 0xd9f0ff, bandB: 0xffffff, trunk: 0x3f5b78,
+    clear: 0x010306,
+    foA: 0x071a30, foB: 0x4694d4, foC: 0xeef9ff,
+    band: 0xd9f0ff, bandB: 0xffffff,
+    barkDark: 0x0d1520, barkMid: 0x2d4157, goldVein: 0xd4ecff,
+    lanternBody: 0x3474cc, lanternCore: 0xf4fbff, lanternGold: 0xf0cf82, tassel: 0x6cb4ee,
+    ribbonA: 0x204d80, ribbonB: 0x82c7f5, ribbonGold: 0xf2d99b, moonGlow: 0xdcf2ff,
+    sealRed: 0xd64545,
+    snow: 0xf2faff, petal: 0xbfe6ff,
+    mountA: 0x040d1a, mountB: 0x112b4a, mountMist: 0x52789c, mountRim: 0xd4ecff,
+    waterTint: 0x02050a, shimmerTint: 0xaad8f5, lanternBg: 0xffe0a3,
     orn: [0x2e6be6, 0x7ac5f5, 0xf5fbff, 0xf2d080, 0xa8e0f9],
-    lanternBody: 0x3b7dd8, lanternCore: 0xf4fbff, lanternGold: 0xf2d080, tassel: 0x72b9f2,
-    star: 0xf0faff, snow: 0xf2faff, petal: 0xbfe6ff,
-    mountA: 0x051226, mountB: 0x143359, mountMist: 0x4b7ba6, mountRim: 0xdcf1ff,
-    groundCol: 0x0d2845, groundHi: 0xaadfff, lanternBg: 0xffe2a8,
     fw: [[0xbde8ff, 0xffffff, 0x4d9eff], [0xf2d080, 0xfffaf0, 0x7ac5f5], [0xd4ecff, 0xffffff, 0x2e6be6]]
   },
   peach: {
     label: '桃夭春风',
-    clear: 0x060208,
-    foA: 0x331020, foB: 0xff6b93, foC: 0xfff0f5,
-    band: 0xffd9a8, bandB: 0xfff7ec, trunk: 0x6e4252,
+    clear: 0x030104,
+    foA: 0x240c18, foB: 0xd65c84, foC: 0xffeef4,
+    band: 0xffd8a8, bandB: 0xfff7ec,
+    barkDark: 0x170c10, barkMid: 0x4a2a36, goldVein: 0xffcfa0,
+    lanternBody: 0xeb456d, lanternCore: 0xfff2d8, lanternGold: 0xffd699, tassel: 0xf26b8c,
+    ribbonA: 0x853052, ribbonB: 0xf58db0, ribbonGold: 0xffe0b2, moonGlow: 0xffe2d0,
+    sealRed: 0xe83b5c,
+    snow: 0xfff2f6, petal: 0xff6e96,
+    mountA: 0x160710, mountB: 0x3d172c, mountMist: 0x7a4c64, mountRim: 0xf0bfa8,
+    waterTint: 0x050206, shimmerTint: 0xf0be9c, lanternBg: 0xffc482,
     orn: [0xff5c8a, 0xffd9a8, 0xc89eff, 0xfff4f8, 0xff7b66],
-    lanternBody: 0xf24e76, lanternCore: 0xfff0d4, lanternGold: 0xffd9a8, tassel: 0xff7b9c,
-    star: 0xfff0e6, snow: 0xfff2f6, petal: 0xff85a9,
-    mountA: 0x1c0814, mountB: 0x4a1a31, mountMist: 0x8f4c6c, mountRim: 0xffc6b8,
-    groundCol: 0x3b1428, groundHi: 0xffc2b3, lanternBg: 0xffc88a,
     fw: [[0xff8fb6, 0xfff2f7, 0xffd9a8], [0xc89eff, 0xf6ecff, 0xffb3d1], [0xffd9a8, 0xfff8eb, 0xff7b66]]
   },
   guochao: {
     label: '赛博国潮',
-    clear: 0x04020a,
-    foA: 0x100926, foB: 0x00f0d8, foC: 0xffe6ff,
-    band: 0xff3b7f, bandB: 0xfff0f7, trunk: 0x3b2266,
-    orn: [0x00f0d8, 0xff3b7f, 0xffd447, 0xb88cff, 0x6bffa8],
+    clear: 0x020105,
+    foA: 0x091026, foB: 0x00d9c4, foC: 0xffe094,
+    band: 0xff3b7f, bandB: 0xfff0f7,
+    barkDark: 0x120a24, barkMid: 0x3b2059, goldVein: 0xffd447,
     lanternBody: 0xff2a6d, lanternCore: 0xfff3b8, lanternGold: 0xffd447, tassel: 0x00f0d8,
-    star: 0xfff2c2, snow: 0xddf2ff, petal: 0xff4f9a,
-    mountA: 0x0b051c, mountB: 0x2a1045, mountMist: 0x6b1d63, mountRim: 0x00f0d8,
-    groundCol: 0x1a0b38, groundHi: 0x00f0d8, lanternBg: 0xff5a8a,
+    ribbonA: 0x146c78, ribbonB: 0x00f0d8, ribbonGold: 0xffd447, moonGlow: 0xffe69c,
+    sealRed: 0xff2a6d,
+    snow: 0xddf2ff, petal: 0xff4f9a,
+    mountA: 0x080416, mountB: 0x220e3d, mountMist: 0x5c2260, mountRim: 0x00e0cc,
+    waterTint: 0x030208, shimmerTint: 0x00e0cc, lanternBg: 0xff5a8a,
+    orn: [0x00f0d8, 0xff3b7f, 0xffd447, 0xb88cff, 0x6bffa8],
     fw: [[0x00f0d8, 0xe8ffff, 0xffd447], [0xff3b7f, 0xffe6f2, 0xffd447], [0xb88cff, 0xf0e8ff, 0x00f0d8]]
   }
 };
-let themeKey = 'cinnabar';
+let themeKey = 'landscape';
 const TC = {};
 for (const k in THEMES) {
   const t = THEMES[k];
@@ -172,13 +200,17 @@ for (const k in THEMES) {
     label: t.label,
     clear: new THREE.Color(t.clear),
     foA: new THREE.Color(t.foA), foB: new THREE.Color(t.foB), foC: new THREE.Color(t.foC),
-    band: new THREE.Color(t.band), bandB: new THREE.Color(t.bandB), trunk: new THREE.Color(t.trunk),
+    band: new THREE.Color(t.band), bandB: new THREE.Color(t.bandB),
+    barkDark: new THREE.Color(t.barkDark), barkMid: new THREE.Color(t.barkMid), goldVein: new THREE.Color(t.goldVein),
     lanternBody: new THREE.Color(t.lanternBody), lanternCore: new THREE.Color(t.lanternCore),
     lanternGold: new THREE.Color(t.lanternGold), tassel: new THREE.Color(t.tassel),
-    star: new THREE.Color(t.star), snow: new THREE.Color(t.snow), petal: new THREE.Color(t.petal),
+    ribbonA: new THREE.Color(t.ribbonA), ribbonB: new THREE.Color(t.ribbonB),
+    ribbonGold: new THREE.Color(t.ribbonGold), moonGlow: new THREE.Color(t.moonGlow),
+    sealRed: new THREE.Color(t.sealRed),
+    snow: new THREE.Color(t.snow), petal: new THREE.Color(t.petal),
     mountA: new THREE.Color(t.mountA), mountB: new THREE.Color(t.mountB),
     mountMist: new THREE.Color(t.mountMist), mountRim: new THREE.Color(t.mountRim),
-    groundCol: new THREE.Color(t.groundCol), groundHi: new THREE.Color(t.groundHi),
+    waterTint: new THREE.Color(t.waterTint), shimmerTint: new THREE.Color(t.shimmerTint),
     lanternBg: new THREE.Color(t.lanternBg),
     orn: t.orn.map(h => new THREE.Color(h)),
     fw: t.fw.map(a => a.map(h => new THREE.Color(h)))
@@ -194,9 +226,17 @@ function syncThemeUniforms() {
   U.uMountB.value.copy(c.mountB);
   U.uMountMist.value.copy(c.mountMist);
   U.uMountRim.value.copy(c.mountRim);
-  U.uGroundCol.value.copy(c.groundCol);
-  U.uGroundHi.value.copy(c.groundHi);
   U.uLanternCol.value.copy(c.lanternBg);
+  if (pineSculpture) {
+    pineSculpture.setThemeColors({
+      barkDark: c.barkDark, barkMid: c.barkMid, goldVein: c.goldVein,
+      lanternBody: c.lanternBody, lanternCore: c.lanternCore, lanternGold: c.lanternGold, tassel: c.tassel,
+      ribbonA: c.ribbonA, ribbonB: c.ribbonB, ribbonGold: c.ribbonGold, moonGlow: c.moonGlow,
+      foA: c.foA, foB: c.foB, foC: c.foC
+    });
+  }
+  if (mirrorWater) mirrorWater.setTheme(c.waterTint, c.shimmerTint);
+  if (skyCalligraphy) skyCalligraphy.setColors(c.bandB, c.sealRed);
 }
 syncThemeUniforms();
 function themeColors(name) {
@@ -327,340 +367,21 @@ function baoxiangSpriteTexture() {
   return tex;
 }
 const glowTex = radialTexture(128);
-const starTex = flareTexture();
-const starShapeTex = baoxiangSpriteTexture();
 
 /* ============================================================
-   4. 飞檐宝塔 × 宫灯祈福树（26,000 粒子）
+   4. 迎客苍松雕塑 × 26,000 青绿云松粒子
    ============================================================ */
+pineSculpture = createPineSculpture(glowTex);
+
 function buildTree(count) {
   const group = new THREE.Group();
   const n = Math.max(2000, Math.round(count || TREE_N));
-  const aTree = new Float32Array(n * 3);
-  const aShapeA = new Float32Array(n * 3);
-  const aShapeB = new Float32Array(n * 3);
+  const { aTree, aShapeA, aShapeB, aSize, aSeed, aKind, meta } = samplePineCanopy(
+    n,
+    pineSculpture.cloudPads,
+    pineSculpture.plumClusters
+  );
   const aColor = new Float32Array(n * 3);
-  const aSize = new Float32Array(n);
-  const aSeed = new Float32Array(n);
-  const aKind = new Float32Array(n);
-  // sub: 0=常规, 1=宫灯红腔, 2=宫灯烛芯, 3=鎏金灯帽/底托, 4=宫灯/中国结流苏, 5=中国结主结
-  const meta = {
-    kind: new Uint8Array(n),
-    t: new Float32Array(n),
-    ci: new Uint8Array(n),
-    sub: new Uint8Array(n),
-    seed: new Float32Array(n)
-  };
-
-  // —— 七重八角飞檐攒尖树形：每层八道翼角外张并明显上翘 ——
-  const TIERS = 7;
-  const octagonMod = (th) => 0.87 + 0.17 * Math.pow(Math.abs(Math.cos(4 * th)), 1.55);
-  const envAt = (h, th = 0) => {
-    const hh = clamp(h, 0, 0.9999) * TIERS;
-    const ti = Math.floor(hh), tl = hh - ti;
-    const tierBase = R * (1.02 - (ti / TIERS) * 0.81);
-    const roofCurve = 0.62 + 0.42 * Math.pow(1 - tl, 1.55);
-    return tierBase * roofCurve * octagonMod(th);
-  };
-  const yAt = (h, th = 0) => {
-    const hc = clamp(h, 0, 0.9999);
-    const hh = hc * TIERS;
-    const ti = Math.floor(hh), tl = hh - ti;
-    // 翼角起翘：全部 8 道飞檐角（|cos 4θ| = 1）在层沿 tl<0.34 处优美挑起
-    const eaveLift = 0.44 * Math.pow(Math.max(0, 1 - tl / 0.34), 2.1) *
-      Math.pow(Math.abs(Math.cos(4 * th)), 2.0) * (1 - 0.38 * (ti / TIERS));
-    return 0.45 + hc * H * 0.96 + eaveLift;
-  };
-
-  // 56 盏飞檐红金宫灯（每层 8 处翘角下各垂一盏，逐层递减缩放）
-  const lanterns = [];
-  for (let ti = 0; ti < TIERS; ti++) {
-    const hRim = ti / TIERS + 0.008;
-    const sc = lerp(1.0, 0.50, ti / (TIERS - 1));
-    for (let c = 0; c < 8; c++) {
-      const th = (c * Math.PI) / 4;
-      const rad = envAt(hRim, th) * 0.99;
-      lanterns.push({
-        x: Math.cos(th) * rad,
-        y: yAt(hRim, th) - 0.08,
-        z: Math.sin(th) * rad,
-        th,
-        sc
-      });
-    }
-  }
-
-  // 28 枚中国结（前 6 层檐面中段挂饰，交错错落）
-  const knots = [];
-  for (let k = 0; k < 28; k++) {
-    const ti = k % 6;
-    const hMid = (ti + 0.14) / TIERS;
-    const edgeIdx = Math.floor(k / 6) * 2 + (ti % 2);
-    const th = ((edgeIdx % 8) + 0.5) * (Math.PI / 4) + rand(-0.08, 0.08);
-    const rad = envAt(hMid, th) * 1.015;
-    knots.push({
-      x: Math.cos(th) * rad,
-      y: yAt(hMid, th) - 0.12,
-      z: Math.sin(th) * rad,
-      th,
-      sc: lerp(0.95, 0.62, ti / 5)
-    });
-  }
-
-  for (let i = 0; i < n; i++) {
-    const p = i * 3;
-    let kind = 0, t = 0, ci = 0, sub = 0, size = 0.12;
-    let x = 0, y = 0, z = 0;
-    const roll = Math.random();
-
-    if (roll < 0.015) {
-      // 绛紫檀木主柱 + 八角描金须弥座
-      kind = 4;
-      if (Math.random() < 0.58) {
-        // 须弥台座：双层八角台沿，稳稳落地
-        const layer = Math.random() < 0.55 ? 0 : 1;
-        const th = Math.random() * Math.PI * 2;
-        const m8 = 0.92 + 0.11 * Math.pow(Math.abs(Math.cos(4 * th)), 1.5);
-        const radBase = layer === 0 ? rand(2.35, 3.05) : rand(1.65, 2.35);
-        const rad = radBase * m8;
-        x = Math.cos(th) * rad;
-        y = layer === 0 ? rand(-1.62, -1.24) : rand(-1.24, -0.78);
-        z = Math.sin(th) * rad;
-        sub = Math.random() < 0.45 ? 3 : 0; // 描金台边
-        size = rand(0.11, 0.2);
-        t = layer;
-      } else {
-        // 中心柱身
-        const h = Math.random();
-        const rad = 0.54 * (0.42 + (1 - h) * 0.25);
-        const th = rand(0, Math.PI * 2);
-        x = Math.cos(th) * rad; y = -1.55 + h * 2.45; z = Math.sin(th) * rad;
-        size = rand(0.11, 0.2);
-        t = h;
-      }
-    } else if (roll < 0.135) {
-      // 游龙祥云金丝飘带：3 股宽幅丝带盘旋飞檐而上
-      kind = 1;
-      const h = rand(0.01, 0.96);
-      const arm = Math.floor(Math.random() * 3);
-      const wave = Math.sin(h * Math.PI * 8 + arm * 2.09) * 0.08;
-      const widthOff = (Math.random() - 0.5) * 0.22;
-      const th = h * Math.PI * 2 * 3.6 + (arm * Math.PI * 2) / 3 + rand(-0.07, 0.07);
-      const rad = envAt(h, th) * (1.035 + wave * 0.15 + rand(-0.025, 0.04));
-      x = Math.cos(th) * rad;
-      y = yAt(h, th) + widthOff + wave * 1.4;
-      z = Math.sin(th) * rad;
-      size = rand(0.18, 0.34);
-      t = 0.2 + 0.8 * h;
-    } else if (roll < 0.240) {
-      // 56 盏飞檐红金宫灯 + 28 枚中国结流苏簇
-      kind = 2;
-      if (Math.random() < 0.72) {
-        const L = lanterns[Math.floor(Math.random() * lanterns.length)];
-        const sc = L.sc;
-        const pick = Math.random();
-        if (pick < 0.14) {
-          // 吊绳与上鎏金灯盖
-          const u = Math.random();
-          const rr = u < 0.35 ? rand(0.01, 0.04) * sc : rand(0.08, 0.18) * sc;
-          const a = rand(0, Math.PI * 2);
-          x = L.x + Math.cos(a) * rr;
-          y = L.y - (u < 0.35 ? u * 0.32 : 0.16 + (u - 0.35) * 0.10) * sc;
-          z = L.z + Math.sin(a) * rr;
-          sub = 3;
-          size = rand(0.14, 0.24);
-        } else if (pick < 0.64) {
-          // 六棱饱满朱红灯腔
-          const face = Math.floor(Math.random() * 6);
-          const a = (face / 6) * Math.PI * 2 + (Math.random() - 0.5) * 0.92;
-          const phi = rand(-0.95, 0.95);
-          const bulge = Math.cos(phi * 1.15);
-          const rr = (0.16 + 0.09 * bulge) * sc;
-          x = L.x + Math.cos(a) * rr;
-          y = L.y - (0.44 - Math.sin(phi) * 0.22) * sc;
-          z = L.z + Math.sin(a) * rr;
-          sub = 1;
-          size = rand(0.19, 0.34);
-        } else if (pick < 0.76) {
-          // 灯芯暖金烛火
-          const u = Math.random(), v = Math.random();
-          const a = u * Math.PI * 2, ph = Math.acos(2 * v - 1);
-          const rr = 0.09 * sc * Math.pow(Math.random(), 0.55);
-          x = L.x + Math.sin(ph) * Math.cos(a) * rr;
-          y = L.y - 0.44 * sc + Math.cos(ph) * rr;
-          z = L.z + Math.sin(ph) * Math.sin(a) * rr;
-          sub = 2;
-          size = rand(0.24, 0.40);
-        } else if (pick < 0.84) {
-          // 下鎏金灯底托
-          const a = rand(0, Math.PI * 2);
-          const rr = rand(0.06, 0.15) * sc;
-          x = L.x + Math.cos(a) * rr;
-          y = L.y - 0.68 * sc + rand(-0.02, 0.02);
-          z = L.z + Math.sin(a) * rr;
-          sub = 3;
-          size = rand(0.14, 0.22);
-        } else {
-          // 垂落金红流苏穗
-          const u = Math.random();
-          const sway = Math.sin(u * 4.2 + L.th) * 0.025 * sc;
-          const a = rand(0, Math.PI * 2);
-          const spread = (0.012 + u * 0.055) * sc;
-          x = L.x + Math.cos(a) * spread + sway;
-          y = L.y - (0.70 + u * 0.34) * sc;
-          z = L.z + Math.sin(a) * spread;
-          sub = 4;
-          size = rand(0.11, 0.20);
-        }
-        ci = 0;
-        t = Math.random();
-      } else {
-        // 檐面中国结挂饰（菱形盘长主结 + 双耳环 + 双短穗）
-        const K = knots[Math.floor(Math.random() * knots.length)];
-        const sc = K.sc;
-        const tx = -Math.sin(K.th), tz = Math.cos(K.th);
-        const pick = Math.random();
-        let lx = 0, ly = 0;
-        if (pick < 0.62) {
-          // 菱形编织结芯
-          const u = rand(-1, 1), v = rand(-1, 1);
-          const d = Math.abs(u) + Math.abs(v);
-          const s = d > 1 ? 1 / d : 1;
-          lx = u * s * 0.22 * sc;
-          ly = -0.26 * sc + v * s * 0.22 * sc;
-          sub = Math.random() < 0.25 ? 3 : 5;
-        } else if (pick < 0.80) {
-          // 左右双耳结环
-          const side = Math.random() < 0.5 ? -1 : 1;
-          const a = rand(0, Math.PI * 2);
-          lx = (side * 0.20 + Math.cos(a) * 0.08) * sc;
-          ly = (-0.26 + Math.sin(a) * 0.08) * sc;
-          sub = 5;
-        } else {
-          // 底部垂穗
-          const u = Math.random();
-          const side = Math.random() < 0.5 ? -1 : 1;
-          lx = side * (0.04 + u * 0.035) * sc + rand(-0.015, 0.015);
-          ly = (-0.46 - u * 0.26) * sc;
-          sub = 4;
-        }
-        x = K.x + tx * lx;
-        y = K.y + ly;
-        z = K.z + tz * lx;
-        ci = 1;
-        size = rand(0.14, 0.25);
-        t = Math.random();
-      }
-    } else if (roll < 0.274) {
-      // 树顶仰莲摩尼宝珠攒尖顶（莲瓣托座 + 宝珠 + 八瓣宝相花光轮 + 宝刹尖）
-      kind = 3;
-      const pick = Math.random();
-      if (pick < 0.28) {
-        // 双层仰莲花瓣托座
-        const petal = Math.floor(Math.random() * 8);
-        const tier = Math.random() < 0.55 ? 0 : 1;
-        const a0 = (petal / 8) * Math.PI * 2 + (tier * Math.PI) / 8;
-        const da = (Math.random() - 0.5) * 0.42;
-        const u = Math.random();
-        const rad = (0.28 + u * (tier === 0 ? 0.88 : 0.62)) * (1 - 0.16 * da * da);
-        const a = a0 + da;
-        x = Math.cos(a) * rad;
-        y = H + 0.08 + tier * 0.18 + Math.pow(u, 1.4) * 0.48;
-        z = Math.sin(a) * rad;
-        sub = 3;
-        size = rand(0.11, 0.19);
-      } else if (pick < 0.60) {
-        // 中央发光摩尼宝珠
-        const u = Math.random(), v = Math.random();
-        const a = u * Math.PI * 2, ph = Math.acos(2 * v - 1);
-        const rr = (Math.random() < 0.72 ? rand(0.42, 0.52) : rand(0.08, 0.42));
-        x = Math.sin(ph) * Math.cos(a) * rr;
-        y = FINIAL_Y + Math.cos(ph) * rr;
-        z = Math.sin(ph) * Math.sin(a) * rr;
-        sub = 2;
-        size = rand(0.12, 0.22);
-      } else if (pick < 0.88) {
-        // 外圈八瓣宝相花光轮
-        const a = Math.random() * Math.PI * 2;
-        const petalR = 1.02 + 0.30 * Math.pow(Math.abs(Math.cos(4 * a)), 1.3);
-        const rr = Math.random() < 0.78 ? petalR * rand(0.92, 1.04) : petalR * rand(0.60, 0.92);
-        x = Math.cos(a) * rr;
-        y = FINIAL_Y + Math.sin(a) * rr;
-        z = rand(-0.14, 0.14);
-        sub = 3;
-        size = rand(0.09, 0.17);
-      } else {
-        // 宝刹尖顶
-        const u = Math.random();
-        const rr = (1 - u) * 0.16;
-        const a = rand(0, Math.PI * 2);
-        x = Math.cos(a) * rr;
-        y = FINIAL_Y + 0.48 + u * 0.95;
-        z = Math.sin(a) * rr;
-        sub = 2;
-        size = rand(0.09, 0.16);
-      }
-      t = Math.random();
-    } else if (roll < 0.330) {
-      // 琉璃描金檐边 + 八道攒尖垂脊（让飞檐宝塔骨线在 3D 旋转下清晰夺目）
-      kind = 5;
-      t = Math.random();
-      if (Math.random() < 0.56) {
-        // 七层八角飞檐外沿
-        const ti = Math.floor(Math.random() * TIERS);
-        const h = clamp(ti / TIERS + 0.008, 0, 0.992);
-        const th = rand(0, Math.PI * 2);
-        const rad = envAt(h, th) * rand(0.985, 1.02);
-        x = Math.cos(th) * rad;
-        y = yAt(h, th) + rand(-0.04, 0.05);
-        z = Math.sin(th) * rad;
-        size = rand(0.12, 0.23);
-      } else {
-        // 八道飞檐垂脊线
-        const ti = Math.floor(Math.random() * TIERS);
-        const c = Math.floor(Math.random() * 8);
-        const tl = Math.random();
-        const h = clamp((ti + tl * 0.96) / TIERS, 0, 0.994);
-        const th = (c * Math.PI) / 4 + rand(-0.015, 0.015);
-        const rad = envAt(h, th) * rand(0.995, 1.025);
-        x = Math.cos(th) * rad;
-        y = yAt(h, th) + rand(-0.03, 0.04);
-        z = Math.sin(th) * rad;
-        size = rand(0.11, 0.21);
-      }
-    } else {
-      // 七重飞檐主冠：外层密、内层疏，保留古建瓦面/松针的饱满星尘层次
-      kind = 0;
-      t = Math.random();
-      const h = Math.pow(Math.random(), 0.84);
-      const th = rand(0, Math.PI * 2);
-      const env = envAt(h, th);
-      const u = Math.pow(Math.random(), 0.40);
-      const rad = env * (0.36 + 0.64 * u);
-      x = Math.cos(th) * rad;
-      y = yAt(h, th) + rand(-0.08, 0.08);
-      z = Math.sin(th) * rad;
-      size = rand(0.075, 0.17);
-    }
-
-    aTree[p] = x; aTree[p + 1] = y; aTree[p + 2] = z;
-
-    // 初始散开形态：太极双色星璇
-    const arm = i % 2;
-    const tt = Math.pow(Math.random(), 0.65);
-    const rad = 1.6 + tt * 9.5;
-    const ang = arm * Math.PI + tt * 3.8 + rand(-0.4, 0.4);
-    const sx = Math.cos(ang) * rad;
-    const sy = Math.sin(ang) * rad * 0.88 + 6.0;
-    const sz = rand(-1, 1) * (1.2 + (1 - tt) * 1.4);
-    aShapeA[p] = sx; aShapeA[p + 1] = sy; aShapeA[p + 2] = sz;
-    aShapeB[p] = sx; aShapeB[p + 1] = sy; aShapeB[p + 2] = sz;
-
-    aSize[i] = size;
-    aSeed[i] = Math.random();
-    aKind[i] = kind;
-    meta.kind[i] = kind; meta.t[i] = t; meta.ci[i] = ci; meta.sub[i] = sub; meta.seed[i] = aSeed[i];
-  }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(aTree.slice(), 3));
@@ -671,26 +392,23 @@ function buildTree(count) {
   geo.setAttribute('aSize', new THREE.BufferAttribute(aSize, 1));
   geo.setAttribute('aSeed', new THREE.BufferAttribute(aSeed, 1));
   geo.setAttribute('aKind', new THREE.BufferAttribute(aKind, 1));
-  // WebGPU ping-pong compute 写回的绝对位置（未启用时全 0，靠 uGpu=0 走原有着色器路径）
   const aPhys = new Float32Array(n * 3);
   geo.setAttribute('aPhys', new THREE.BufferAttribute(aPhys, 3).setUsage(THREE.DynamicDrawUsage));
-  // 上一帧回读快照：回读只有 ~11Hz，靠 aPhysPrev→aPhys 逐帧插值抹平阶梯感
   const aPhysPrev = new Float32Array(n * 3);
   geo.setAttribute('aPhysPrev', new THREE.BufferAttribute(aPhysPrev, 3).setUsage(THREE.DynamicDrawUsage));
-  // FBO GPGPU 路径：位置留在 GPU 纹理里，顶点着色器靠 aIdx 反查 texel
   const aIdx = new Float32Array(n);
   for (let i = 0; i < n; i++) aIdx[i] = i;
   geo.setAttribute('aIdx', new THREE.BufferAttribute(aIdx, 1));
 
-  const uni = { uSpread: { value: 0 }, uScale: { value: 1 }, uDawn: { value: 0 },
+  const uni = {
+    uSpread: { value: 0 }, uScale: { value: 1 }, uDawn: { value: 0 },
     uMorph: { value: 0 }, uPointer: { value: new THREE.Vector3(0, 4, 0) }, uPointerOn: { value: 0 },
-    // V2 力场：手掌排斥 / 吸引 / 涡旋 / 脉冲冲击波（全部在顶点着色器里算，CPU 零回读）
-    uHandPos: { value: new THREE.Vector3(0, 6, 0) }, uHandOn: { value: 0 },
+    uHandPos: { value: new THREE.Vector3(0, 5, 0) }, uHandOn: { value: 0 },
     uHandMode: { value: 1 }, uHandPow: { value: 1 },
-    uCurl: { value: 0 }, uPulseT: { value: -999 }, uPulseOrg: { value: new THREE.Vector3(0, 6, 0) },
+    uCurl: { value: 0 }, uPulseT: { value: -999 }, uPulseOrg: { value: new THREE.Vector3(0, 5, 0) },
     uGpu: { value: 0 }, uPhysMix: { value: 1 },
-    // GPU-resident（FBO）路径：uTex=1 时位置从纹理取，uGpu 与插值都不参与
-    uTex: { value: 0 }, uTexW: { value: 512 }, uTexH: { value: 1 }, uPosTex: { value: null } };
+    uTex: { value: 0 }, uTexW: { value: 512 }, uTexH: { value: 1 }, uPosTex: { value: null }
+  };
 
   const mat = new THREE.ShaderMaterial({
     uniforms: Object.assign({}, U, uni),
@@ -699,7 +417,7 @@ function buildTree(count) {
       attribute vec3 aPhysPrev;
       attribute float aIdx;
       attribute float aSize; attribute float aSeed; attribute float aKind;
-      uniform float uTime, uSpread, uPixel, uScale, uDawn, uMorph, uPointerOn, uSizeK;
+      uniform float uTime, uSpread, uPixel, uScale, uDawn, uMorph, uPointerOn, uSizeK, uAuraBoost;
       uniform float uHandOn, uHandMode, uHandPow, uCurl, uPulseT, uGpu, uPhysMix;
       uniform float uTex, uTexW, uTexH;
       uniform sampler2D uPosTex;
@@ -709,59 +427,58 @@ function buildTree(count) {
         vField = 0.0;
         vec3 shapeP = mix(aShapeA, aShapeB, uMorph);
         vec3 p = mix(aTree, shapeP, uSpread);
-        // WebGPU ping-pong 已经算好绝对位置时，直接用它（力场 uniform 会在 CPU 侧被清零）
-        // 回读速率低于渲染帧率，所以在这两帧快照之间做线性插值，避免 10Hz 的阶梯感
-        // GPU-resident：位置直接读 GPU 纹理，零回读、零插值
         if (uTex > 0.5) {
           vec2 cell = vec2(mod(aIdx, uTexW), floor(aIdx / uTexW));
           vec2 uv = (cell + 0.5) / vec2(uTexW, uTexH);
           p = texture2D(uPosTex, uv).xyz;
         } else if (uGpu > 0.5) p = mix(aPhysPrev, aPhys, uPhysMix);
-        // 指尖 / 鼠标牵引：靠近指端的粒子被推开，形成涟漪
-        float pd = distance(p, uPointer);
-        float pull = uPointerOn * (1.0 - smoothstep(0.0, 4.4, pd));
-        p += normalize(p - uPointer + vec3(0.0001)) * pull * 1.1;
 
-        /* ---- V2 GPU 力场 ---- */
-        // 1) 手掌排斥 / 吸引：以掌部世界坐标为球心，按距离衰减
+        // 指针 / 触控微风轻拂松针与金屑
+        float pd = distance(p, uPointer);
+        float pull = uPointerOn * (1.0 - smoothstep(0.0, 3.8, pd));
+        p += normalize(p - uPointer + vec3(0.0001)) * pull * 0.65;
+
+        // GPU 力场（排斥 / 吸引 / 涡旋 / 脉冲冲击波）
         float hd = distance(p, uHandPos);
-        float reach = 7.4 + aSeed * 1.8;
+        float reach = 7.0 + aSeed * 1.6;
         float fall = 1.0 - smoothstep(0.0, reach, hd);
-        float dirSign = uHandMode > 1.5 ? -1.0 : 1.0;   // 1=排斥，2=吸引
-        float shellK = dirSign < 0.0 ? smoothstep(0.4, 2.4, hd) : 1.0;  // 吸引时中心留空，粒子成球壳而非塌成一点
-        p += normalize(p - uHandPos + vec3(0.0001)) * fall * shellK * uHandOn * uHandPow * dirSign * 3.2;
+        float dirSign = uHandMode > 1.5 ? -1.0 : 1.0;
+        float shellK = dirSign < 0.0 ? smoothstep(0.4, 2.4, hd) : 1.0;
+        p += normalize(p - uHandPos + vec3(0.0001)) * fall * shellK * uHandOn * uHandPow * dirSign * 2.8;
         vField = fall * uHandOn * uHandPow;
 
-        // 2) 涡旋：手掌附近绕竖直轴的角向剪切，粒子越多越像流体
         float ang = fall * uCurl * uHandOn * (0.55 + aSeed * 0.9) * uHandPow;
         float cs = cos(ang), sn = sin(ang);
         vec3 rel = p - vec3(uHandPos.x, p.y, uHandPos.z);
         vec3 rot = vec3(rel.x * cs - rel.z * sn, 0.0, rel.x * sn + rel.z * cs);
-        p += (rot - rel) * 0.42;
+        p += (rot - rel) * 0.38;
 
-        // 3) 脉冲冲击波：从掌心向外扩散的环带，随时间自衰减
         float age = uTime - uPulseT;
         if (age > 0.0 && age < 2.6) {
           float r = age * 7.5;
           float band = 1.0 - smoothstep(0.0, 1.7, abs(distance(p, uPulseOrg) - r));
-          p += normalize(p - uPulseOrg + vec3(0.0001)) * band * (1.0 - age / 2.6) * 4.2;
+          p += normalize(p - uPulseOrg + vec3(0.0001)) * band * (1.0 - age / 2.6) * 3.8;
         }
-        /* ---- /V2 力场 ---- */
 
-        float amp = 0.015 + 0.11 * uSpread;
-        p.x += sin(uTime * 0.5 + aSeed * 41.0) * amp;
-        p.y += cos(uTime * 0.42 + aSeed * 23.0) * amp * 1.2;
-        p.z += sin(uTime * 0.58 + aSeed * 13.0) * amp;
+        // 清风微颤：树冠在自然呼吸感中起伏
+        float amp = 0.012 + 0.095 * uSpread + (aKind > 0.5 ? 0.018 : 0.0);
+        p.x += sin(uTime * 0.55 + aSeed * 41.0 + p.y * 0.3) * amp;
+        p.y += cos(uTime * 0.45 + aSeed * 23.0) * amp * 0.9;
+        p.z += sin(uTime * 0.52 + aSeed * 13.0) * amp;
+
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
         float dist = max(0.6, -mv.z);
-        float tw = 0.62 + 0.38 * sin(uTime * (1.3 + aSeed * 3.4) + aSeed * 60.0);
-        float sz = aSize * uScale * uPixel / dist * (1.0 - 0.10 * uSpread) * uSizeK;
-        gl_PointSize = clamp(sz, 1.0, 9.5);
+        float tw = 0.68 + 0.32 * sin(uTime * (1.2 + aSeed * 3.0) + aSeed * 60.0);
+        float sz = aSize * uScale * uPixel / dist * uSizeK;
+        gl_PointSize = clamp(sz, 1.0, 8.8);
         vColor = aColor;
-        vA = (0.5 + 0.5 * min(1.0, sz / 2.6)) * (0.62 + 0.55 * tw) * uDawn;
-        vA *= (1.0 + 0.9 * vField);
-        vColor = mix(vColor, vColor * 1.25 + vec3(0.10, 0.07, 0.02), clamp(vField, 0.0, 1.0));
+        // 灵气金脉态为松针与金尖缀上流金灵韵
+        float auraRim = uAuraBoost * (aKind > 0.5 && aKind < 1.5 ? 0.55 : 0.22);
+        vColor += vec3(0.32, 0.24, 0.08) * auraRim;
+        vA = (0.54 + 0.46 * min(1.0, sz / 2.4)) * (0.66 + 0.48 * tw) * uDawn;
+        vA *= (1.0 + 0.85 * vField + auraRim * 0.6);
+        vColor = mix(vColor, vColor * 1.22 + vec3(0.09, 0.06, 0.02), clamp(vField, 0.0, 1.0));
         vK = aKind;
       }`,
     fragmentShader: `
@@ -771,12 +488,12 @@ function buildTree(count) {
         vec2 q = gl_PointCoord - 0.5;
         float d = length(q);
         if(d > 0.5) discard;
-        float core = smoothstep(0.5, 0.03, d);
-        float halo = pow(max(0.0, 1.0 - d * 2.0), 2.4);
-        vec3 col = vColor * (0.32 + 1.15 * core) * (0.5 + 0.55 * halo);
+        float core = smoothstep(0.5, 0.04, d);
+        float halo = pow(max(0.0, 1.0 - d * 2.0), 2.3);
+        vec3 col = vColor * (0.34 + 1.12 * core) * (0.52 + 0.52 * halo);
         col = (col - 0.5) * uContrast + 0.5;
         col *= uBright;
-        float a = (halo * 0.5 + core * 0.8) * vA;
+        float a = (halo * 0.48 + core * 0.82) * vA;
         gl_FragColor = vec4(max(col, 0.0), a);
       }`,
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true
@@ -784,43 +501,11 @@ function buildTree(count) {
 
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
-  points.renderOrder = 1;
+  points.renderOrder = 2;
+  group.add(pineSculpture.group);
   group.add(points);
 
-  // 树顶仰莲宝珠光晕
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: starTex, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending,
-    depthWrite: false, depthTest: false, opacity: 0.45
-  }));
-  halo.name = 'treeHalo';
-  halo.position.set(0, FINIAL_Y, 0);
-  halo.scale.set(2.55, 2.55, 1);
-  halo.renderOrder = 5;
-  group.add(halo);
-
-  // 八瓣宝相团花华光
-  const starSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: starShapeTex, transparent: true, blending: THREE.AdditiveBlending,
-    depthWrite: false, depthTest: false, opacity: 0.52
-  }));
-  starSprite.name = 'treeStar';
-  starSprite.position.set(0, FINIAL_Y, 0.22);
-  starSprite.scale.set(2.35, 2.35, 1);
-  starSprite.renderOrder = 6;
-  group.add(starSprite);
-
-  // 树心柔光
-  const core = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex, color: new THREE.Color(0x2f8f68), transparent: true,
-    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, opacity: 0.16
-  }));
-  core.name = 'treeCore';
-  core.position.set(0, 4.4, 0);
-  core.scale.set(10, 13, 1);
-  core.renderOrder = 0;
-  group.add(core);
-
-  return { group, points, geo, mat, uni, halo, core, starSprite, meta, aColor, aShapeA, aShapeB, aTree };
+  return { group, points, geo, mat, uni, meta, aColor, aShapeA, aShapeB, aTree };
 }
 
 let tree = buildTree();
@@ -829,876 +514,121 @@ scene.add(tree.group);
 
 function paintTree() {
   const c = theme();
-  const { kind, t, sub, seed } = tree.meta;
-  const arr = tree.aColor;
-  const tmp = new THREE.Color();
-  const white = new THREE.Color(0xffffff);
-  const N = tree.meta.kind.length;
-  for (let i = 0; i < N; i++) {
-    const p = i * 3, k = kind[i], s = sub[i];
-    let bright = 1;
-    if (k === 0) {
-      tmp.copy(c.foA).lerp(c.foB, t[i]);
-      bright = 0.14 + 0.19 * t[i];
-      if (seed[i] > 0.92) { tmp.lerp(c.foC, 0.65); bright = 0.34; }
-      else if (seed[i] < 0.10) bright = 0.07;
-    } else if (k === 1) {
-      // 游龙祥云金带
-      tmp.copy(c.bandB).lerp(c.band, Math.pow(t[i], 0.65));
-      bright = 0.32 + 0.20 * (1 - Math.abs(t[i] - 0.55) * 1.8);
-    } else if (k === 2) {
-      // 宫灯与中国结精细着色
-      if (s === 1) { tmp.copy(c.lanternBody); bright = 0.62 + 0.18 * t[i]; }
-      else if (s === 2) { tmp.copy(c.lanternCore).lerp(white, 0.25); bright = 0.56; }
-      else if (s === 3) { tmp.copy(c.lanternGold); bright = 0.48; }
-      else if (s === 4) { tmp.copy(c.tassel).lerp(c.lanternGold, seed[i] * 0.4); bright = 0.42; }
-      else if (s === 5) { tmp.copy(c.orn[0]).lerp(c.lanternBody, 0.5); bright = 0.54; }
-      else { tmp.copy(c.orn[0]); bright = 0.46; }
-    } else if (k === 3) {
-      // 仰莲摩尼宝珠顶
-      if (s === 2) { tmp.copy(c.star).lerp(white, 0.5); bright = 0.68; }
-      else { tmp.copy(c.lanternGold).lerp(c.star, 0.55); bright = 0.48; }
-    } else if (k === 5) {
-      // 琉璃描金飞檐边与垂脊（更明晰地勾勒七重翘角）
-      tmp.copy(c.band).lerp(c.lanternGold, 0.5);
-      bright = 0.36 + 0.14 * t[i];
-    } else {
-      // 绛紫檀木主柱与描金须弥座
-      if (s === 3) { tmp.copy(c.lanternGold).lerp(c.trunk, 0.25); bright = 0.28; }
-      else { tmp.copy(c.trunk); bright = 0.15 + 0.08 * t[i]; }
-    }
-    arr[p] = tmp.r * bright;
-    arr[p + 1] = tmp.g * bright;
-    arr[p + 2] = tmp.b * bright;
-  }
+  paintPineCanopy(tree.aColor, tree.meta, {
+    foA: c.foA, foB: c.foB, foC: c.foC,
+    band: c.band, bandB: c.bandB,
+    petal: c.petal, lanternGold: c.lanternGold, lanternBody: c.lanternBody
+  });
   tree.geo.attributes.aColor.needsUpdate = true;
-  tree.halo.material.color.copy(c.star);
-  tree.starSprite.material.color.copy(c.star);
-  tree.core.material.color.copy(c.foB);
 }
 paintTree();
 
 /* ============================================================
-   4.5 六种国风手势形态：同心结 / 红金宫灯 / 傲雪寒梅 / 祥云玉璧 / 太极星璇 / 平安喜乐
+   4.5 六大东方意境招景（苍松永立不散，招风 / 祈灯 / 落梅 / 金脉 / 凌空吉语）
    ============================================================ */
 const SHAPE_ORDER = SHAPE_KEYS;
 const SHAPE_LABEL = {
-  knot: '同心结',
-  lantern: '红金宫灯',
-  plum: '傲雪寒梅',
-  jade: '祥云玉璧',
-  taiji: '太极星璇',
-  calligraphy: '平安喜乐'
+  calm: '月下归宁',
+  wind: '清风拂松',
+  lanterns: '天灯祈愿',
+  plum: '风起落梅',
+  aura: '灵气金脉',
+  blessing: '凌空吉语'
 };
-let shapeNow = 'taiji';
-let shapeTextPts = null;
-let shapeSealPts = null;
-const srnd = (i, s) => { const x = Math.sin(i * 12.9898 + s * 78.233) * 43758.5453; return x - Math.floor(x); };
+const EFFECT_PRESETS = {
+  calm:     { spread: 0.00, breeze: 0.05, lantern: 0.00, plum: 0.00, aura: 0.00, ribbon: 0.00 },
+  wind:     { spread: 0.30, breeze: 1.00, lantern: 0.20, plum: 0.18, aura: 0.15, ribbon: 1.00 },
+  lanterns: { spread: 0.04, breeze: 0.28, lantern: 1.00, plum: 0.05, aura: 0.25, ribbon: 0.45 },
+  plum:     { spread: 0.08, breeze: 0.55, lantern: 0.15, plum: 1.00, aura: 0.12, ribbon: 0.60 },
+  aura:     { spread: 0.05, breeze: 0.25, lantern: 0.55, plum: 0.08, aura: 1.00, ribbon: 1.25 },
+  blessing: { spread: 0.02, breeze: 0.18, lantern: 0.55, plum: 0.12, aura: 0.45, ribbon: 0.45 }
+};
+const FX = {
+  breeze: 0.05, breezeT: 0.05,
+  lanternBoost: 0, lanternBoostT: 0,
+  plumBoost: 0, plumBoostT: 0,
+  auraPulse: 0, auraPulseT: 0,
+  ribbonSpeed: 0, ribbonSpeedT: 0
+};
+let shapeNow = 'calm';
 
-function calligraphySamples() {
-  if (shapeTextPts && shapeSealPts) return { text: shapeTextPts, seal: shapeSealPts };
-  const cv = document.createElement('canvas');
-  cv.width = 960; cv.height = 540;
-  const g = cv.getContext('2d');
-  g.clearRect(0, 0, cv.width, cv.height);
-  g.fillStyle = '#fff';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '700 198px "Noto Serif SC", "STKaiti", "KaiTi", "Songti SC", "Microsoft YaHei", serif';
-  g.fillText('平  安', 450, 162);
-  g.fillText('喜  乐', 450, 386);
-  const d = g.getImageData(0, 0, cv.width, cv.height).data;
-  const pts = [];
-  for (let y = 0; y < cv.height; y += 2) {
-    for (let x = 0; x < cv.width; x += 2) {
-      if (d[(y * cv.width + x) * 4 + 3] > 95) pts.push(x, y);
-    }
+skyCalligraphy = createSkyCalligraphy(LOW ? 2400 : 4200);
+scene.add(skyCalligraphy.points);
+
+function applyEffectTargets(name, immediate) {
+  const cfg = EFFECT_PRESETS[name] || EFFECT_PRESETS.calm;
+  S.spreadT = cfg.spread;
+  FX.breezeT = cfg.breeze;
+  FX.lanternBoostT = cfg.lantern;
+  FX.plumBoostT = cfg.plum;
+  FX.auraPulseT = cfg.aura;
+  FX.ribbonSpeedT = cfg.ribbon;
+  if (skyCalligraphy) skyCalligraphy.setActive(name === 'blessing');
+  if (immediate) {
+    S.spread = cfg.spread;
+    FX.breeze = cfg.breeze;
+    FX.lanternBoost = cfg.lantern;
+    FX.plumBoost = cfg.plum;
+    FX.auraPulse = cfg.aura;
+    FX.ribbonSpeed = cfg.ribbon;
+    U.uPlumBoost.value = FX.plumBoost;
+    U.uLanternSurge.value = FX.lanternBoost;
+    U.uAuraBoost.value = FX.auraPulse;
   }
-  shapeTextPts = pts;
-
-  // 右下角微缩朱砂方印（福）
-  const scv = document.createElement('canvas');
-  scv.width = 160; scv.height = 160;
-  const sg = scv.getContext('2d');
-  sg.fillStyle = '#fff';
-  sg.fillRect(10, 10, 140, 140);
-  sg.globalCompositeOperation = 'destination-out';
-  sg.fillRect(20, 20, 120, 120);
-  sg.globalCompositeOperation = 'source-over';
-  sg.font = '700 96px "Noto Serif SC", "STKaiti", "KaiTi", "Microsoft YaHei", serif';
-  sg.textAlign = 'center'; sg.textBaseline = 'middle';
-  sg.fillText('福', 80, 86);
-  const sd = sg.getImageData(0, 0, scv.width, scv.height).data;
-  const spts = [];
-  for (let y = 0; y < scv.height; y += 2) {
-    for (let x = 0; x < scv.width; x += 2) {
-      if (sd[(y * scv.width + x) * 4 + 3] > 95) spts.push(x, y);
-    }
-  }
-  shapeSealPts = spts;
-  return { text: shapeTextPts, seal: shapeSealPts };
-}
-
-// 字体加载完成后若当前正展示「平安喜乐」，自动刷新一次高清笔锋采样
-if (document.fonts && document.fonts.ready) {
-  document.fonts.ready.then(() => {
-    shapeTextPts = null;
-    shapeSealPts = null;
-    if (shapeNow === 'calligraphy' && S.spread > 0.25) {
-      buildShapeInto('calligraphy', tree.aShapeB);
-      tree.aShapeA.set(tree.aShapeB);
-      tree.geo.attributes.aShapeA.needsUpdate = true;
-      tree.geo.attributes.aShapeB.needsUpdate = true;
-      paintShape('calligraphy');
-    }
-  }).catch(() => {});
-}
-
-function shapePoint(name, i, out, p) {
-  if (name === 'knot') {
-    // 同心结：顶部提环 + 双耳同心扣 + 中央 4×4 菱形盘长编织芯 + 底部双流苏穗
-    const pick = srnd(i, 1);
-    if (pick < 0.08) {
-      // 顶部提环与结珠
-      const a = srnd(i, 2) * Math.PI * 2;
-      out[p] = Math.cos(a) * 0.72 + (srnd(i, 3) - 0.5) * 0.14;
-      out[p + 1] = 10.65 + Math.sin(a) * 0.92 + (srnd(i, 4) - 0.5) * 0.14;
-      out[p + 2] = (srnd(i, 5) - 0.5) * 0.45;
-    } else if (pick < 0.44) {
-      // 中央 4×4 斜交菱形盘长结芯（立体编织起伏）
-      const k = Math.floor(srnd(i, 6) * 8);
-      const u = srnd(i, 7) * 2 - 1;
-      const diag = k < 4 ? 1 : -1;
-      const idx = (k % 4) - 1.5;
-      const offset = idx * 0.86;
-      const band = (srnd(i, 8) - 0.5) * 0.34;
-      const lx = (u * 2.1 + offset * diag) * 0.98;
-      const ly = (u * 2.1 * diag - offset) * 0.98;
-      const wave = Math.sin(u * Math.PI * 3.0 + (k % 4) * Math.PI) * 0.46;
-      out[p] = lx + band * 0.6;
-      out[p + 1] = 6.65 + ly + band * 0.6;
-      out[p + 2] = wave + (srnd(i, 9) - 0.5) * 0.28;
-    } else if (pick < 0.76) {
-      // 左右对称双耳同心扣（心形温柔包络）
-      const side = srnd(i, 10) < 0.5 ? -1 : 1;
-      const topEar = srnd(i, 11) < 0.55;
-      const th = srnd(i, 12) * Math.PI * 2;
-      const rx = topEar ? 1.55 : 1.35;
-      const ry = topEar ? 1.15 : 1.05;
-      const cx = side * (topEar ? 3.55 : 3.25);
-      const cy = topEar ? 8.1 : 5.15;
-      const tub = (srnd(i, 13) - 0.5) * 0.42;
-      out[p] = cx + Math.cos(th) * (rx + tub * 0.5);
-      out[p + 1] = cy + Math.sin(th) * (ry + tub * 0.5);
-      out[p + 2] = Math.sin(th * 2) * 0.45 + (srnd(i, 14) - 0.5) * 0.4;
-    } else {
-      // 底部金珠与双流苏长穗
-      const side = srnd(i, 15) < 0.5 ? -1 : 1;
-      const u = srnd(i, 16);
-      if (u < 0.14) {
-        const a = srnd(i, 17) * Math.PI * 2;
-        const r = 0.42 * Math.sqrt(srnd(i, 18));
-        out[p] = side * 1.18 + Math.cos(a) * r;
-        out[p + 1] = 3.62 + Math.sin(a) * r;
-        out[p + 2] = (srnd(i, 19) - 0.5) * 0.5;
-      } else {
-        const s = (u - 0.14) / 0.86;
-        const spread = (0.08 + Math.pow(s, 1.3) * 0.65) * (srnd(i, 20) * 2 - 1);
-        const sway = Math.sin(s * 3.8 + side) * 0.18;
-        out[p] = side * (1.18 + s * 0.18) + spread + sway;
-        out[p + 1] = 3.35 - s * 3.05;
-        out[p + 2] = (srnd(i, 21) - 0.5) * (0.28 + s * 0.55);
-      }
-    }
-  } else if (name === 'lantern') {
-    // 红金宫灯：提梁挂环 + 上下六角飞檐灯冠 + 清晰横箍与六骨灯腹 + 暖金烛芯 + 长流苏
-    const pick = srnd(i, 1);
-    if (pick < 0.06) {
-      // 顶部提梁与吊绳
-      const a = srnd(i, 2) * Math.PI * 2;
-      out[p] = Math.cos(a) * 0.65;
-      out[p + 1] = 11.45 + Math.sin(a) * 0.62;
-      out[p + 2] = (srnd(i, 3) - 0.5) * 0.3;
-    } else if (pick < 0.25) {
-      // 上下重檐描金灯冠（带翘檐边缘加密）
-      const isTop = srnd(i, 4) < 0.54;
-      const u = srnd(i, 5);
-      const a = srnd(i, 6) * Math.PI * 2;
-      const hexMod = 0.90 + 0.15 * Math.pow(Math.abs(Math.cos(3 * a)), 1.5);
-      const rad = (isTop ? lerp(1.3, 3.35, u) : lerp(2.95, 1.35, u)) * hexMod;
-      out[p] = Math.cos(a) * rad;
-      out[p + 1] = (isTop ? 10.65 - u * 0.92 : 3.80 - u * 0.78) + (srnd(i, 7) - 0.5) * 0.10;
-      out[p + 2] = Math.sin(a) * rad;
-    } else if (pick < 0.76) {
-      // 宫灯灯腹 + 6 道立体鎏金竖骨 + 3 道横箍
-      const mode = srnd(i, 8);
-      const isRib = mode < 0.34;
-      const isBand = !isRib && mode < 0.44;
-      const v = isBand ? [0.06, 0.5, 0.94][Math.floor(srnd(i, 9) * 3)] + (srnd(i, 14) - 0.5) * 0.03 : srnd(i, 9);
-      const y = lerp(3.80, 9.73, v);
-      const bulge = Math.sin(v * Math.PI);
-      const baseR = 2.65 + 1.55 * Math.pow(Math.max(0, bulge), 0.76);
-      const a = isRib
-        ? (Math.floor(srnd(i, 10) * 6) * Math.PI) / 3 + (srnd(i, 11) - 0.5) * 0.06
-        : srnd(i, 12) * Math.PI * 2;
-      const r = baseR * (isRib || isBand ? 1.04 : (0.94 + 0.06 * srnd(i, 13)));
-      out[p] = Math.cos(a) * r;
-      out[p + 1] = y + (srnd(i, 14) - 0.5) * 0.10;
-      out[p + 2] = Math.sin(a) * r;
-    } else if (pick < 0.87) {
-      // 灯腔中心暖金烛芯
-      const u = srnd(i, 15), v = srnd(i, 16);
-      const a = u * Math.PI * 2, ph = Math.acos(2 * v - 1);
-      const r = 1.25 * Math.pow(srnd(i, 17), 0.55);
-      out[p] = Math.sin(ph) * Math.cos(a) * r;
-      out[p + 1] = 6.75 + Math.cos(ph) * r * 1.25;
-      out[p + 2] = Math.sin(ph) * Math.sin(a) * r;
-    } else {
-      // 下垂长流苏
-      const s = srnd(i, 18);
-      const a = srnd(i, 19) * Math.PI * 2;
-      const r = (0.14 + Math.pow(s, 1.25) * 0.90) * srnd(i, 20);
-      out[p] = Math.cos(a) * r + Math.sin(s * 5.0) * 0.16;
-      out[p + 1] = 3.00 - s * 2.75;
-      out[p + 2] = Math.sin(a) * r;
-    }
-  } else if (name === 'plum') {
-    // 傲雪寒梅：斜逸苍劲古梅枝 + 主五瓣立体梅花 + 鎏金花丝 + 三枚小花蕾
-    const pick = srnd(i, 1);
-    if (pick < 0.22) {
-      // 斜枝 + 分杈小枝
-      const branch = srnd(i, 2);
-      if (branch < 0.72) {
-        const u = srnd(i, 3);
-        const bx = lerp(-9.4, 8.2, u);
-        const by = 1.7 + u * 6.8 + Math.sin(u * Math.PI * 2.2) * 0.95;
-        const thick = lerp(0.55, 0.18, u);
-        const a = srnd(i, 4) * Math.PI * 2;
-        out[p] = bx + Math.cos(a) * thick * 0.6;
-        out[p + 1] = by + Math.sin(a) * thick;
-        out[p + 2] = (srnd(i, 5) - 0.5) * thick * 2.2 - 0.7;
-      } else {
-        const u = srnd(i, 6);
-        const bx = lerp(-2.2, -5.8, u);
-        const by = lerp(4.6, 9.6, u) + Math.sin(u * 4) * 0.35;
-        out[p] = bx + (srnd(i, 7) - 0.5) * 0.32;
-        out[p + 1] = by + (srnd(i, 8) - 0.5) * 0.32;
-        out[p + 2] = (srnd(i, 9) - 0.5) * 0.65 - 0.5;
-      }
-    } else if (pick < 0.74) {
-      // 主五瓣圆润梅花（带碗状微凹立体感）
-      const petalIdx = Math.floor(srnd(i, 10) * 5);
-      const baseA = Math.PI / 2 + (petalIdx * Math.PI * 2) / 5;
-      const localA = (srnd(i, 11) - 0.5) * (Math.PI * 0.48);
-      const u = Math.pow(srnd(i, 12), 0.52);
-      const lobe = Math.cos(localA * 2.1);
-      const rr = (1.15 + 3.85 * Math.max(0.08, lobe)) * u;
-      const a = baseA + localA;
-      out[p] = 0.5 + Math.cos(a) * rr + (srnd(i, 13) - 0.5) * 0.16;
-      out[p + 1] = 6.55 + Math.sin(a) * rr + (srnd(i, 14) - 0.5) * 0.16;
-      out[p + 2] = Math.pow(u, 1.5) * 1.15 + Math.sin(petalIdx * 1.7) * 0.25 + (srnd(i, 15) - 0.5) * 0.22;
-    } else if (pick < 0.87) {
-      // 放射状鎏金花丝与金蕊
-      const st = Math.floor(srnd(i, 16) * 24);
-      const a = (st / 24) * Math.PI * 2 + (srnd(i, 17) - 0.5) * 0.08;
-      const tip = srnd(i, 18) > 0.65;
-      const len = tip ? 1.85 + (st % 3) * 0.28 : srnd(i, 19) * 1.85;
-      out[p] = 0.5 + Math.cos(a) * len;
-      out[p + 1] = 6.55 + Math.sin(a) * len;
-      out[p + 2] = 0.55 + (tip ? 0.55 : len * 0.28) + (srnd(i, 20) - 0.5) * 0.2;
-    } else {
-      // 三枚含苞小梅花/花蕾点缀枝头
-      const buds = [[-5.6, 8.9, 1.55], [5.8, 7.6, 1.75], [-6.1, 3.3, 1.15]];
-      const b = buds[Math.floor(srnd(i, 21) * buds.length)];
-      const a = srnd(i, 22) * Math.PI * 2;
-      const r = b[2] * (0.45 + 0.55 * Math.pow(Math.abs(Math.cos(2.5 * a)), 0.7)) * Math.pow(srnd(i, 23), 0.5);
-      out[p] = b[0] + Math.cos(a) * r;
-      out[p + 1] = b[1] + Math.sin(a) * r;
-      out[p + 2] = (srnd(i, 24) - 0.5) * 0.7 + 0.2;
-    }
-  } else if (name === 'jade') {
-    // 祥云玉璧：双圈温润玉璧 + 卷云暗纹 + 四方如意祥云 + 顶部绶带双结与垂穗
-    const pick = srnd(i, 1);
-    if (pick < 0.14) {
-      // 顶部朱红绶带蝴蝶结与飘带
-      const side = srnd(i, 2) < 0.5 ? -1 : 1;
-      if (srnd(i, 3) < 0.6) {
-        const th = srnd(i, 4) * Math.PI * 2;
-        out[p] = side * (0.90 + Math.cos(th) * 0.82);
-        out[p + 1] = 11.45 + Math.sin(th) * 0.58;
-        out[p + 2] = Math.sin(th) * 0.35;
-      } else {
-        const u = srnd(i, 5);
-        out[p] = side * (0.32 + u * 1.25) - side * Math.sin(u * 3.1) * 0.22;
-        out[p + 1] = 11.15 - u * 1.65;
-        out[p + 2] = (srnd(i, 6) - 0.5) * 0.4;
-      }
-    } else if (pick < 0.24) {
-      // 底部玉佩长流苏
-      const u = srnd(i, 7);
-      const a = srnd(i, 8) * Math.PI * 2;
-      const r = (0.08 + Math.pow(u, 1.3) * 0.58) * srnd(i, 9);
-      out[p] = Math.cos(a) * r;
-      out[p + 1] = 2.1 - u * 1.85;
-      out[p + 2] = Math.sin(a) * r;
-    } else if (pick < 0.44) {
-      // 四方对称浮雕如意祥云
-      const q = Math.floor(srnd(i, 10) * 4);
-      const baseA = (q * Math.PI) / 2;
-      const swirl = (srnd(i, 11) - 0.5) * 2;
-      const t = Math.abs(swirl) * Math.PI * 2.2;
-      const sr = 0.25 + t * 0.19;
-      const cx = Math.cos(baseA) * 5.6 - Math.sin(baseA) * Math.sign(swirl) * 0.85;
-      const cy = 6.2 + Math.sin(baseA) * 5.6 + Math.cos(baseA) * Math.sign(swirl) * 0.85;
-      out[p] = cx + Math.cos(t + baseA) * sr;
-      out[p + 1] = cy + Math.sin(t + baseA) * sr;
-      out[p + 2] = (srnd(i, 12) - 0.5) * 0.55;
-    } else {
-      // 玉璧双环盘体（内外镶金细沿 + 旋涡云纹起伏）
-      const a = srnd(i, 13) * Math.PI * 2;
-      const rim = srnd(i, 14) < 0.28;
-      const r = rim
-        ? (srnd(i, 15) < 0.5 ? 2.85 : 5.35) + (srnd(i, 16) - 0.5) * 0.14
-        : lerp(2.92, 5.28, srnd(i, 17));
-      const relief = Math.sin(a * 12 + r * 2.2) * 0.28;
-      out[p] = Math.cos(a) * r;
-      out[p + 1] = 6.2 + Math.sin(a) * r * 0.96;
-      out[p + 2] = relief + (srnd(i, 18) - 0.5) * 0.38;
-    }
-  } else if (name === 'calligraphy') {
-    // 书法吉语「平安喜乐」+ 右下角朱砂「福」字方印
-    const { text, seal } = calligraphySamples();
-    if (srnd(i, 1) < 0.16 && seal.length >= 2) {
-      const idx = Math.floor(srnd(i, 2) * (seal.length / 2)) * 2;
-      out[p] = 7.6 + ((seal[idx] - 80) / 160) * 2.45;
-      out[p + 1] = 3.0 + ((80 - seal[idx + 1]) / 160) * 2.45;
-      out[p + 2] = (srnd(i, 3) - 0.5) * 0.36 + 0.15;
-    } else if (text.length >= 2) {
-      const idx = Math.floor(srnd(i, 4) * (text.length / 2)) * 2;
-      out[p] = ((text[idx] - 480) / 960) * 16.5 + (srnd(i, 5) - 0.5) * 0.13;
-      out[p + 1] = ((270 - text[idx + 1]) / 540) * 9.8 + 6.1 + (srnd(i, 6) - 0.5) * 0.13;
-      out[p + 2] = (srnd(i, 7) - 0.5) * 0.52;
-    }
-  } else {
-    // 太极星璇：阴阳 S 曲线双色旋涡 + 双鱼眼 + 外圈八卦星尘爻环
-    const pick = srnd(i, 1);
-    if (pick < 0.24) {
-      // 外圈八卦爻环（8 组三爻，阳爻实线 / 阴爻断线，收紧确保完整入画）
-      const tri = Math.floor(srnd(i, 2) * 8);
-      const line = Math.floor(srnd(i, 3) * 3);
-      const aCenter = (tri * Math.PI) / 4;
-      const isBroken = ((tri >> line) & 1) === 1;
-      let da = (srnd(i, 4) - 0.5) * 0.34;
-      if (isBroken) da = (da < 0 ? -1 : 1) * (0.055 + Math.abs(da) * 0.72);
-      const r = 6.35 + line * 0.55 + (srnd(i, 5) - 0.5) * 0.12;
-      const a = aCenter + da;
-      out[p] = Math.cos(a) * r;
-      out[p + 1] = 6.0 + Math.sin(a) * r * 0.94;
-      out[p + 2] = (srnd(i, 6) - 0.5) * 0.45;
-    } else if (pick < 0.32) {
-      // 阴阳双鱼眼亮核
-      const top = srnd(i, 7) < 0.5;
-      const r = 0.72 * Math.pow(srnd(i, 8), 0.55);
-      const a = srnd(i, 9) * Math.PI * 2;
-      out[p] = Math.cos(a) * r;
-      out[p + 1] = 6.0 + (top ? 2.55 : -2.55) + Math.sin(a) * r;
-      out[p + 2] = (srnd(i, 10) - 0.5) * 0.6 + 0.18;
-    } else {
-      // 太极鱼腹与旋涡星流
-      const R_TJ = 5.25;
-      const r = R_TJ * Math.pow(srnd(i, 11), 0.52);
-      const a = srnd(i, 12) * Math.PI * 2;
-      const x = Math.cos(a) * r;
-      const y = Math.sin(a) * r;
-      const sw = Math.sin(y * 0.5) * 0.45;
-      out[p] = x;
-      out[p + 1] = 6.0 + y * 0.96;
-      out[p + 2] = Math.sin(x * 0.38 + sw) * 0.72 + (srnd(i, 13) - 0.5) * 0.45;
-    }
-  }
-}
-
-function buildShapeInto(name, out) {
-  const N = tree.meta.kind.length;
-  for (let i = 0; i < N; i++) shapePoint(name, i, out, i * 3);
-}
-
-function paintShape(name) {
-  const c = theme();
-  const arr = tree.aColor, tmp = new THREE.Color(), white = new THREE.Color(0xffffff);
-  const jadeCol = new THREE.Color(0x3ad1a8);
-  const cinnabarRed = new THREE.Color(0xff4238);
-  const seed = tree.meta.seed, B = tree.aShapeB;
-  const N = tree.meta.kind.length;
-  for (let i = 0; i < N; i++) {
-    const p = i * 3, s = seed[i], x = B[p], y = B[p + 1];
-    let bright = 0.65;
-    if (name === 'knot') {
-      // 饱满朱砂红结体 + 鎏金珠扣/流苏亮点
-      if (y < 3.85 && s > 0.38) { tmp.copy(c.lanternGold); bright = 0.86; }
-      else if (s > 0.82 || y > 9.7) { tmp.copy(c.lanternGold).lerp(white, 0.25); bright = 0.92; }
-      else { tmp.copy(cinnabarRed).lerp(c.lanternBody, 0.45); bright = 0.78 + 0.22 * s; }
-    } else if (name === 'lantern') {
-      // 灯腹朱红通透，竖骨/横箍与重檐鎏金，中心烛火炽亮
-      const distCore = Math.hypot(x, (y - 6.75) * 0.72, B[p + 2]);
-      if (distCore < 1.65) { tmp.copy(c.lanternCore).lerp(white, 0.45); bright = 0.96; }
-      else if (y > 9.55 || (y < 3.85 && y > 2.85)) { tmp.copy(c.lanternGold).lerp(white, 0.15); bright = 0.85; }
-      else if (y <= 2.85) { tmp.copy(c.tassel).lerp(c.lanternGold, s * 0.52); bright = 0.74; }
-      else if (srnd(i, 8) < 0.44) { tmp.copy(c.lanternGold); bright = 0.82; }
-      else { tmp.copy(c.lanternBody).lerp(cinnabarRed, 0.35); bright = 0.68 + 0.22 * s; }
-    } else if (name === 'plum') {
-      // 梅枝古褐带金边、花瓣绯红粉白剔透、花蕊灿金
-      const dCenter = Math.hypot(x - 0.5, y - 6.55);
-      if (srnd(i, 1) < 0.22) { tmp.copy(c.trunk).lerp(c.lanternGold, 0.22); bright = 0.44 + 0.16 * s; }
-      else if (dCenter < 2.25 && srnd(i, 1) >= 0.74 && srnd(i, 1) < 0.87) { tmp.copy(c.lanternGold).lerp(white, 0.35); bright = 0.96; }
-      else { tmp.copy(c.petal).lerp(white, 0.26 + 0.52 * s); bright = 0.66 + 0.30 * s; }
-    } else if (name === 'jade') {
-      // 温润翡翠玉璧（与朱砂绶带撞色）+ 鎏金祥云沿
-      if (y > 9.55) { tmp.copy(cinnabarRed).lerp(c.lanternGold, s * 0.25); bright = 0.84; }
-      else if (y < 2.15) { tmp.copy(c.tassel).lerp(c.lanternGold, s * 0.48); bright = 0.78; }
-      else if (s > 0.72 || srnd(i, 14) < 0.28) { tmp.copy(c.lanternGold).lerp(white, 0.12); bright = 0.76; }
-      else { tmp.copy(jadeCol).lerp(c.foC, 0.35 + 0.35 * s); bright = 0.58 + 0.24 * s; }
-    } else if (name === 'calligraphy') {
-      // 书法吉语：鎏金宣墨渐变 + 右下醒目朱砂方印
-      if (x > 6.1 && y < 4.5 && srnd(i, 1) < 0.16) {
-        tmp.copy(cinnabarRed).lerp(c.lanternBody, 0.3);
-        bright = 0.98;
-      } else {
-        tmp.copy(c.lanternGold).lerp(white, 0.32 + 0.32 * s);
-        bright = 0.66 + 0.22 * s;
-      }
-    } else {
-      // 太极星璇：清晰阴阳双色（朱金阳鱼 vs 天青月白阴鱼）+ 八卦金爻
-      const ly = y - 6.0;
-      const dTop = Math.hypot(x, ly - 2.55);
-      const dBot = Math.hypot(x, ly + 2.55);
-      const isYang = dTop < 2.55 || (dBot >= 2.55 && x < 0);
-      const isTopEye = dTop < 0.78;
-      const isBotEye = dBot < 0.78;
-      if (Math.hypot(x, ly) > 5.75) { tmp.copy(c.lanternGold).lerp(white, s * 0.25); bright = 0.72 + 0.18 * s; }
-      else if (isTopEye) { tmp.copy(white).lerp(new THREE.Color(0xc8f4ff), 0.35); bright = 0.98; }
-      else if (isBotEye) { tmp.copy(cinnabarRed).lerp(c.lanternGold, 0.3); bright = 0.98; }
-      else if (isYang) { tmp.copy(cinnabarRed).lerp(c.lanternGold, 0.32 + 0.42 * s); bright = 0.66 + 0.22 * s; }
-      else { tmp.copy(new THREE.Color(0x52c8e8)).lerp(white, 0.42 + 0.4 * s); bright = 0.60 + 0.22 * s; }
-    }
-    arr[p] = tmp.r * bright; arr[p + 1] = tmp.g * bright; arr[p + 2] = tmp.b * bright;
-  }
-  tree.geo.attributes.aColor.needsUpdate = true;
 }
 
 function setShape(name, quiet) {
-  if (!SHAPE_LABEL[name] || name === shapeNow) return;
-  const A = tree.aShapeA, B = tree.aShapeB;
-  const m = tree.uni.uMorph.value;
-  if (m > 0.001) {
-    for (let k = 0; k < A.length; k++) A[k] = A[k] * (1 - m) + B[k] * m;
-    tree.geo.attributes.aShapeA.needsUpdate = true;
-  }
-  buildShapeInto(name, B);
-  tree.geo.attributes.aShapeB.needsUpdate = true;
-  tree.uni.uMorph.value = 0;
-  shapeNow = name;
-  S.morph = 0; S.morphing = true;
-  paintShape(name);
-  document.querySelectorAll('.shchip').forEach(b => b.classList.toggle('on', b.dataset.shape === name));
-  if (S.spread < 0.2) S.spreadT = 1;
+  const next = resolveShapeKey(name, 'calm');
+  if (!SHAPE_LABEL[next]) return;
+  const changed = next !== shapeNow;
+  shapeNow = next;
+  applyEffectTargets(next, false);
   S.galleryT = 0;
-  if (!quiet) {
+  document.querySelectorAll('.shchip').forEach(b => b.classList.toggle('on', b.dataset.shape === next));
+  if (!quiet && changed) {
     sfxChime();
-    fireworks.burst(0, 7.6, 0, theme().fw, 150, 3.4, 1);
-    toast('形态 · ' + SHAPE_LABEL[name], 1600);
+    if (next === 'lanterns' || next === 'blessing') {
+      fireworks.burst(rand(-3.5, 2.5), rand(9.2, 11.4), -1.0, theme().fw, 140, 3.2, 1);
+    }
+    toast('意境 · ' + SHAPE_LABEL[next], 1600);
   }
 }
 
 function tickMorph(dt) {
-  if (!S.morphing) return;
-  S.morph = Math.min(1, S.morph + dt * 1.55);
-  tree.uni.uMorph.value = S.morph;
-  if (S.morph >= 1) {
-    tree.aShapeA.set(tree.aShapeB);
-    tree.geo.attributes.aShapeA.needsUpdate = true;
-    tree.uni.uMorph.value = 0;
-    S.morphing = false; S.morph = 0;
-  }
+  FX.breeze = damp(FX.breeze, FX.breezeT, 2.8, dt);
+  FX.lanternBoost = damp(FX.lanternBoost, FX.lanternBoostT, 2.4, dt);
+  FX.plumBoost = damp(FX.plumBoost, FX.plumBoostT, 2.2, dt);
+  FX.auraPulse = damp(FX.auraPulse, FX.auraPulseT, 2.6, dt);
+  FX.ribbonSpeed = damp(FX.ribbonSpeed, FX.ribbonSpeedT, 2.5, dt);
+  U.uPlumBoost.value = FX.plumBoost;
+  U.uLanternSurge.value = FX.lanternBoost;
+  U.uAuraBoost.value = FX.auraPulse;
 }
 
 document.querySelectorAll('.shchip').forEach(btn => {
   btn.addEventListener('click', () => setShape(btn.dataset.shape));
 });
 addEventListener('keydown', e => {
-  if (e.key >= '1' && e.key <= '9') {
+  if (e.target && e.target.isContentEditable) return;
+  if (e.key >= '1' && e.key <= '6') {
     const n = SHAPE_ORDER[+e.key - 1];
     if (n) setShape(n);
   }
 });
 
 /* ============================================================
-   5. 星空 / 雪 / 极光 / 地面
+   5. 玄墨夜空 / 瑞雪落梅 / 宋画远山 / 祈福天灯 / 镜面水波倒影
    ============================================================ */
-function buildSky() {
-  const n = SKY_N;
-  const pos = new Float32Array(n * 3);
-  const col = new Float32Array(n * 3);
-  const siz = new Float32Array(n);
-  const sed = new Float32Array(n);
-  const c = new THREE.Color();
-  for (let i = 0; i < n; i++) {
-    const r = rand(52, 105);
-    const th = rand(0, Math.PI * 2);
-    const ph = Math.acos(rand(-0.55, 1));
-    pos[i * 3] = Math.sin(ph) * Math.cos(th) * r;
-    pos[i * 3 + 1] = Math.cos(ph) * r + 8;
-    pos[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * r;
-    const pick = Math.random();
-    if (pick < 0.62) c.setHex(0xdceaff);
-    else if (pick < 0.8) c.setHex(0xffe9c4);
-    else if (pick < 0.92) c.setHex(0x9fd8ff);
-    else c.setHex(0xffc2dd);
-    const b = rand(0.18, 0.55);
-    col[i * 3] = c.r * b; col[i * 3 + 1] = c.g * b; col[i * 3 + 2] = c.b * b;
-    siz[i] = Math.random() < 0.008 ? rand(0.3, 0.5) : rand(0.08, 0.26);
-    sed[i] = Math.random();
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
-  geo.setAttribute('aSize', new THREE.BufferAttribute(siz, 1));
-  geo.setAttribute('aSeed', new THREE.BufferAttribute(sed, 1));
-  const mat = new THREE.ShaderMaterial({
-    uniforms: Object.assign({}, U),
-    vertexShader: `
-      attribute vec3 aColor; attribute float aSize; attribute float aSeed;
-      uniform float uTime, uPixel;
-      varying vec3 vC; varying float vA;
-      void main(){
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp(aSize * uPixel * 0.55 / max(0.6, -mv.z) * 6.0, 1.0, 4.2);
-        float tw = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(uTime * (0.4 + aSeed * 1.6) + aSeed * 80.0), 2.0);
-        vC = aColor; vA = tw;
-      }`,
-    fragmentShader: `
-      varying vec3 vC; varying float vA;
-      void main(){
-        vec2 q = gl_PointCoord - 0.5;
-        float d = length(q);
-        if(d > 0.5) discard;
-        float g = pow(max(0.0, 1.0 - d * 2.0), 2.2);
-        gl_FragColor = vec4(vC * (0.12 + 0.88 * g), g * vA);
-      }`,
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
-  });
-  const pts = new THREE.Points(geo, mat);
-  pts.frustumCulled = false;
-  pts.name = 'sky';
-  pts.renderOrder = -4;
-  scene.add(pts);
-}
-buildSky();
+scene.add(createNightSky(SKY_N, U));
+scene.add(createPlumSnow(SNOW_N, U));
+const songMounts = createSongMountains(U, glowTex);
+scene.add(songMounts.mesh);
+scene.add(songMounts.neb);
+scene.add(createSkyLanterns(LANTERN_N, U));
 
-function buildSnow() {
-  const n = SNOW_N;
-  const pos = new Float32Array(n * 3);
-  const sz = new Float32Array(n);
-  const sp = new Float32Array(n);
-  const sd = new Float32Array(n);
-  const tint = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    pos[i * 3] = rand(-32, 32);
-    pos[i * 3 + 1] = rand(-4, 28);
-    pos[i * 3 + 2] = rand(-26, 26);
-    const isPetal = Math.random() > 0.78;
-    tint[i] = isPetal ? 1.0 : 0.0;
-    sz[i] = isPetal ? rand(0.22, 0.44) : rand(0.10, 0.30);
-    sp[i] = isPetal ? rand(0.35, 0.95) : rand(0.25, 1.05);
-    sd[i] = Math.random();
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('aSize', new THREE.BufferAttribute(sz, 1));
-  geo.setAttribute('aSpeed', new THREE.BufferAttribute(sp, 1));
-  geo.setAttribute('aSeed', new THREE.BufferAttribute(sd, 1));
-  geo.setAttribute('aTint', new THREE.BufferAttribute(tint, 1));
-  const mat = new THREE.ShaderMaterial({
-    uniforms: Object.assign({}, U),
-    vertexShader: `
-      attribute float aSize; attribute float aSpeed; attribute float aSeed; attribute float aTint;
-      uniform float uTime, uPixel;
-      varying float vA; varying float vTint; varying float vRot;
-      void main(){
-        vec3 p = position;
-        p.y = mod(position.y - uTime * aSpeed * 0.55 - 4.0, 34.0) - 4.0;
-        float sway = aTint > 0.5 ? 1.65 : 1.0;
-        p.x += sin(uTime * 0.38 + aSeed * 22.0) * 0.9 * sway + sin(uTime * 0.13 + aSeed * 4.0) * 1.7;
-        p.z += cos(uTime * 0.31 + aSeed * 17.0) * 0.9 * sway;
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp(aSize * uPixel / max(0.6, -mv.z), 0.8, 12.0);
-        vA = 0.42 + 0.45 * sin(uTime * 1.2 + aSeed * 40.0);
-        vTint = aTint;
-        vRot = uTime * (0.9 + aSeed * 1.4) + aSeed * 6.283;
-      }`,
-    fragmentShader: `
-      uniform vec3 uSnowCol, uPetalCol;
-      varying float vA; varying float vTint; varying float vRot;
-      void main(){
-        vec2 q = gl_PointCoord - 0.5;
-        if (vTint > 0.5) {
-          // 旋舞落梅花瓣轮廓
-          float cs = cos(vRot), sn = sin(vRot);
-          vec2 rq = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs);
-          float pd = length(vec2(rq.x * 1.0, rq.y * 1.55));
-          if (pd > 0.48) discard;
-          float g = smoothstep(0.48, 0.06, pd);
-          vec3 pc = mix(uPetalCol, vec3(1.0, 0.96, 0.94), g * 0.45);
-          gl_FragColor = vec4(pc * (0.38 + 0.65 * g), g * (0.42 + 0.35 * vA));
-        } else {
-          float d = length(q);
-          if (d > 0.5) discard;
-          float g = pow(max(0.0, 1.0 - d * 2.0), 2.0);
-          gl_FragColor = vec4(uSnowCol * (0.24 + 0.62 * g), g * (0.25 + 0.45 * vA));
-        }
-      }`,
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
-  });
-  const pts = new THREE.Points(geo, mat);
-  pts.frustumCulled = false;
-  pts.name = 'snow';
-  scene.add(pts);
-}
-buildSnow();
-
-function buildMountains() {
-  // 写意水墨 / 青绿层峦远山：两侧巍峨合抱、中间留白托树，尖峻峰峦配淡雾，绝不喧宾夺主
-  const geo = new THREE.PlaneGeometry(240, 48);
-  const mat = new THREE.ShaderMaterial({
-    uniforms: Object.assign({}, U),
-    transparent: true, blending: THREE.NormalBlending, depthWrite: false, depthTest: false,
-    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `
-      varying vec2 vUv;
-      uniform float uTime;
-      uniform vec3 uMountA, uMountB, uMountMist, uMountRim;
-      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p){
-        vec2 i = floor(p), f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-      }
-      // 山脊分形噪声（取 abs 反向折叠，做出俊俏国画峰尖而非圆滑波浪）
-      float ridge(vec2 p){
-        float v = 0.0, a = 0.52;
-        for(int i = 0; i < 4; i++){
-          float n = 1.0 - abs(noise(p) * 2.0 - 1.0);
-          v += a * n * n;
-          p *= 2.15; a *= 0.48;
-        }
-        return v;
-      }
-      float fbm(vec2 p){
-        float v = 0.0, a = 0.5;
-        for(int i = 0; i < 3; i++){ v += a * noise(p); p *= 2.05; a *= 0.5; }
-        return v;
-      }
-      void main(){
-        vec2 uv = vUv;
-        float t = uTime * 0.025;
-        float x = uv.x;
-        float y = uv.y;
-        float edgeFade = smoothstep(0.0, 0.08, x) * smoothstep(1.0, 0.92, x);
-        // 左右巍峨、中央开阔低谷，刚好把宝树 / 形态稳稳托在画心留白处
-        float valley = 0.34 + 0.66 * pow(abs(x - 0.5) * 2.0, 1.45);
-
-        float h1 = (0.14 + ridge(vec2(x * 4.4 + 0.7, 1.3)) * 0.46) * valley;
-        float h2 = (0.10 + ridge(vec2(x * 6.2 + 3.9, 2.8)) * 0.34) * (0.45 + 0.55 * valley);
-        float h3 = (0.06 + ridge(vec2(x * 8.4 + 7.2, 5.1)) * 0.22) * (0.55 + 0.45 * valley);
-
-        vec3 col = vec3(0.0);
-        float a = 0.0;
-
-        // 远峰：青绿 / 绛黛水墨淡晕 + 极细霞光描脊
-        if (y < h1) {
-          float d = clamp((h1 - y) / max(0.02, h1), 0.0, 1.0);
-          float rim = smoothstep(0.011, 0.0, h1 - y);
-          col = mix(uMountB * 0.75, uMountA * 0.65, d) + uMountRim * rim * 0.14;
-          a = 0.72 * smoothstep(0.0, 0.16, y);
-        }
-        // 山腰氤氲流云
-        float mist1 = fbm(vec2(x * 4.8 + t, y * 6.0));
-        float mBand = exp(-pow((y - 0.17) / 0.11, 2.0)) * (0.35 + 0.65 * mist1);
-        col = mix(col, uMountMist * 0.45, mBand * 0.42);
-        a = max(a, mBand * 0.26);
-
-        // 中峰
-        if (y < h2) {
-          float d = clamp((h2 - y) / max(0.02, h2), 0.0, 1.0);
-          float rim = smoothstep(0.009, 0.0, h2 - y);
-          vec3 mc = mix(uMountB * 0.58, uMountA * 0.78, d) + uMountRim * rim * 0.16;
-          col = mix(col, mc, 0.90);
-          a = max(a, 0.86);
-        }
-        // 近峦
-        if (y < h3) {
-          float rim = smoothstep(0.007, 0.0, h3 - y);
-          vec3 nc = uMountA * 0.52 + uMountRim * rim * 0.10;
-          col = mix(col, nc, 0.95);
-          a = max(a, 0.94);
-        }
-
-        // 底部融入砚池夜色
-        float botFade = smoothstep(0.0, 0.12, y);
-        gl_FragColor = vec4(col, clamp(a * edgeFade * botFade * 0.85, 0.0, 0.90));
-      }`
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'aurora';
-  mesh.position.set(0, 13.5, -76);
-  mesh.renderOrder = -3;
-  mesh.frustumCulled = false;
-  scene.add(mesh);
-
-  // 远空水墨暖雾（兼容 nebula 图层）
-  const neb = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex, color: new THREE.Color(0x3a1c1a), transparent: true,
-    blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.03, depthTest: false
-  }));
-  neb.position.set(-16, 22, -82);
-  neb.name = 'neb';
-  neb.scale.set(78, 44, 1);
-  scene.add(neb);
-  const neb2 = neb.clone();
-  neb2.name = 'neb2';
-  neb2.material = neb.material.clone();
-  neb2.material.color = new THREE.Color(0x1f3636);
-  neb2.position.set(22, 13, -86);
-  neb2.scale.set(66, 38, 1);
-  scene.add(neb2);
-}
-buildMountains();
-
-function buildSkyLanterns() {
-  // 36 盏远景祈福孔明灯，缓升摇曳，零 CPU 每帧开销
-  const n = LANTERN_N;
-  const pos = new Float32Array(n * 3);
-  const sz = new Float32Array(n);
-  const sp = new Float32Array(n);
-  const sd = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const x = side * rand(7.5, 34) + rand(-3, 3);
-    const y = rand(-2, 26);
-    const z = rand(-52, -16);
-    pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
-    sz[i] = rand(1.15, 2.5);
-    sp[i] = rand(0.32, 0.78);
-    sd[i] = Math.random();
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('aSize', new THREE.BufferAttribute(sz, 1));
-  geo.setAttribute('aSpeed', new THREE.BufferAttribute(sp, 1));
-  geo.setAttribute('aSeed', new THREE.BufferAttribute(sd, 1));
-  const mat = new THREE.ShaderMaterial({
-    uniforms: Object.assign({}, U),
-    vertexShader: `
-      attribute float aSize; attribute float aSpeed; attribute float aSeed;
-      uniform float uTime, uPixel;
-      varying float vFlick;
-      void main(){
-        vec3 p = position;
-        p.y = mod(position.y + uTime * aSpeed * 0.58 + 3.0, 32.0) - 3.0;
-        p.x += sin(uTime * 0.24 + aSeed * 19.0) * 1.6;
-        p.z += cos(uTime * 0.18 + aSeed * 13.0) * 0.9;
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp(aSize * uPixel * 0.75 / max(1.0, -mv.z), 4.0, 38.0);
-        vFlick = 0.78 + 0.22 * sin(uTime * (2.2 + aSeed * 2.5) + aSeed * 50.0);
-      }`,
-    fragmentShader: `
-      uniform vec3 uLanternCol;
-      varying float vFlick;
-      void main(){
-        vec2 q = gl_PointCoord - 0.5;
-        // 梯形圆润孔明灯纸罩剪影（上宽下略收）
-        float w = mix(0.15, 0.24, smoothstep(-0.24, 0.24, -q.y));
-        float body = smoothstep(w + 0.06, w - 0.02, abs(q.x)) * smoothstep(0.32, 0.18, abs(q.y + 0.02));
-        float halo = pow(max(0.0, 1.0 - length(q) * 2.0), 2.3);
-        float flame = exp(-dot(q - vec2(0.0, 0.12), q - vec2(0.0, 0.12)) * 55.0);
-        vec3 col = uLanternCol * (0.35 + 0.9 * body + 0.45 * halo) + vec3(1.0, 0.93, 0.65) * (flame * 1.2 + body * 0.35);
-        float a = clamp(body * 0.85 + halo * 0.34, 0.0, 1.0) * vFlick * 0.72;
-        if (a < 0.01) discard;
-        gl_FragColor = vec4(col, a);
-      }`,
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
-  });
-  const pts = new THREE.Points(geo, mat);
-  pts.frustumCulled = false;
-  pts.name = 'lanterns';
-  pts.renderOrder = -1;
-  scene.add(pts);
-}
-buildSkyLanterns();
-
-function buildGround() {
-  // 纤细雅致八瓣莲台水纹光阵（精致金线，静默托起宝树而不抢戏）
-  const geo = new THREE.CircleGeometry(75, 72);
-  geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.ShaderMaterial({
-    uniforms: Object.assign({}, U),
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `
-      varying vec2 vUv;
-      uniform float uTime;
-      uniform vec3 uGroundCol, uGroundHi;
-      void main(){
-        vec2 c = vUv * 2.0 - 1.0;
-        float d = length(c);
-        if(d > 1.0) discard;
-        float ang = atan(c.y, c.x);
-        float glow = pow(max(0.0, 1.0 - d), 4.0);
-        float coreFade = smoothstep(0.0, 0.04, d) * smoothstep(0.32, 0.06, d);
-        float ripple = pow(0.5 + 0.5 * sin(d * 48.0 - uTime * 1.1), 8.0) * smoothstep(0.34, 0.02, d);
-        // 纤细八瓣莲华描金细纹
-        float lotusIn = 0.058 + 0.022 * pow(abs(cos(4.0 * ang)), 1.6);
-        float lotusMid = 0.088 + 0.028 * pow(abs(sin(4.0 * ang)), 1.4);
-        float l1 = smoothstep(0.0028, 0.0, abs(d - lotusIn));
-        float l2 = smoothstep(0.0022, 0.0, abs(d - lotusMid)) * 0.72;
-        float rOuter = smoothstep(0.0018, 0.0, abs(d - 0.125)) * 0.55;
-        vec3 col = mix(uGroundCol, uGroundHi, glow * 0.32);
-        float detail = (l1 + l2 + rOuter) * 0.58 + ripple * coreFade * 0.36;
-        col += uGroundHi * detail;
-        gl_FragColor = vec4(col, clamp(glow * 0.10 + detail * 0.42, 0.0, 0.46));
-      }`
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'ground';
-  mesh.position.y = -1.65;
-  scene.add(mesh);
-
-  // 暗色砚池水面底盘，稳稳托起须弥台座
-  const discMat = new THREE.ShaderMaterial({
-    uniforms: Object.assign({}, U),
-    transparent: true, depthWrite: true,
-    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `
-      varying vec2 vUv; uniform float uTime; uniform vec3 uGroundCol;
-      void main(){
-        vec2 c = vUv * 2.0 - 1.0;
-        float d = length(c);
-        if(d > 1.0) discard;
-        float edge = smoothstep(1.0, 0.28, d);
-        float water = sin(c.x * 16.0 + uTime * 0.15) * sin(c.y * 13.0 - uTime * 0.12);
-        vec3 col = uGroundCol * 0.16 + water * 0.006;
-        gl_FragColor = vec4(col, edge * 0.92);
-      }`
-  });
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(55, 72).rotateX(-Math.PI / 2), discMat);
-  disc.name = 'groundDisc';
-  disc.position.y = -1.72;
-  disc.renderOrder = -2;
-  scene.add(disc);
-}
-buildGround();
+mirrorWater = createMirrorWater(innerWidth, innerHeight, LOW);
+scene.add(mirrorWater.mesh);
+syncThemeUniforms();
 
 /* ============================================================
    6. 烟花
@@ -2019,16 +949,16 @@ const S = {
 /* ============================================================
    8.5 粒子参数（数量 / 速度 / 亮度 / 对比度 / 大小 / 泛光）
    ============================================================ */
-const TUNE_DEFAULT = { count: TREE_N, speed: 1, bright: 1, contrast: 1, size: 1, glow: 0.55, photoSize: 1, photoOpacity: 0.92 };
+const TUNE_DEFAULT = { count: TREE_N, speed: 1, bright: 1, contrast: 1, size: 1, glow: 0.42, photoSize: 1, photoOpacity: 0.92 };
 const TUNE = Object.assign({}, TUNE_DEFAULT);
 try {
-  const saved = JSON.parse(localStorage.getItem('xmas-tune') || 'null');
+  const saved = JSON.parse(localStorage.getItem('xmas-tune-v2') || 'null');
   if (saved && typeof saved === 'object') {
     for (const k in TUNE_DEFAULT) if (typeof saved[k] === 'number') TUNE[k] = saved[k];
   }
 } catch (e) {}
 function saveTune() {
-  try { localStorage.setItem('xmas-tune', JSON.stringify(TUNE)); } catch (e) {}
+  try { localStorage.setItem('xmas-tune-v2', JSON.stringify(TUNE)); } catch (e) {}
 }
 
 let rebuildTimer = 0;
@@ -2037,6 +967,7 @@ function rebuildTree(n) {
   if (tree.meta.kind.length === N) return;
   const spreadNow = S.spread;
   const old = tree;
+  old.group.remove(pineSculpture.group);
   old.group.remove(photoGroup);
   old.group.remove(INK.points);
   scene.remove(old.group);
@@ -2048,18 +979,9 @@ function rebuildTree(n) {
   scene.add(tree.group);
   tree.group.add(photoGroup);
   tree.group.add(INK.points);
-  // 笔画与树的粒子共用 spread / scale，换树后要重新绑定 uniform
   INK.points.material.uniforms.uSpread = tree.uni.uSpread;
   INK.points.material.uniforms.uScale = tree.uni.uScale;
-  if (spreadNow > 0.2) {
-    buildShapeInto(shapeNow, tree.aShapeB);
-    tree.aShapeA.set(tree.aShapeB);
-    tree.geo.attributes.aShapeA.needsUpdate = true;
-    tree.geo.attributes.aShapeB.needsUpdate = true;
-    paintShape(shapeNow);
-  } else {
-    paintTree();
-  }
+  paintTree();
   tree.uni.uSpread.value = spreadNow;
   tree.group.rotation.y = S.rot;
 
@@ -2114,16 +1036,20 @@ function camStat(msg, warn) {
 }
 
 function camPanel(on) {
-  $('camPanel').classList.toggle('show', on);
+  const p = $('camPanel');
+  if (!p) return;
+  p.classList.toggle('show', on);
   document.body.classList.toggle('cam-on', on);
-  if (on) $('camPanel').style.display = 'block';
-  else setTimeout(() => { if (!HANDS.running) $('camPanel').style.display = 'none'; }, 520);
+  if (on) p.style.display = 'block';
+  else setTimeout(() => { if (!HANDS.running && p) p.style.display = 'none'; }, 520);
 }
 
 async function enableHands() {
+  if (IS_MOBILE) return false;
   if (HANDS.running) return true;
   if (HANDS.loading) return false;
-  CTRL.reset();  if (!window.isSecureContext) {
+  CTRL.reset();
+  if (!window.isSecureContext) {
     camStat('file:// 直接打开时浏览器禁止摄像头。请用 http://localhost 打开本页', true);
     toast('手势需要安全上下文：请通过 http://localhost 或 https:// 打开本页', 6000);
     return false;
@@ -2133,10 +1059,10 @@ async function enableHands() {
     return false;
   }
   HANDS.loading = true;
-  $('btnCam').classList.remove('pulse');
+  $('btnCam')?.classList.remove('pulse');
   HANDS.video = $('camVideo');
   HANDS.canvas = $('camCanvas');
-  HANDS.ctx = HANDS.canvas.getContext('2d');
+  HANDS.ctx = HANDS.canvas?.getContext('2d') || null;
   camStat('正在请求摄像头权限…');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -2149,7 +1075,7 @@ async function enableHands() {
     HANDS.running = true;
     S.handOn = true;
     camPanel(true);
-    $('btnCam').classList.add('on');
+    $('btnCam')?.classList.add('on');
     camStat('摄像头已开 · 正在加载手势模型（首次约 10–30 秒）');
     toast('摄像头已开 · 正在加载手势模型…');
 
@@ -2181,7 +1107,7 @@ async function enableHands() {
     HANDS.loading = false;
     console.warn('[hands]', err);
     camPanel(false);
-    $('btnCam').classList.remove('on');
+    $('btnCam')?.classList.remove('on');
     S.handOn = false;
     const msg = (err && err.name === 'NotAllowedError')
       ? '摄像头权限被拒绝，可以在浏览器地址栏重新允许'
@@ -2204,7 +1130,7 @@ function disableHands() {
   S.handReady = false;
   if (HANDS.video) HANDS.video.srcObject = null;
   camPanel(false);
-  $('btnCam').classList.remove('on');
+  $('btnCam')?.classList.remove('on');
   HANDS.hands = [];
   HANDS.label = 'none';
   S.label = 'none';
@@ -2372,31 +1298,29 @@ function tickHands(now) {
 }
 
 const FINGER_SHAPE = {
-  point: 'knot', two: 'lantern', three: 'plum', four: 'jade', five: 'taiji', six: 'calligraphy'
+  fist: 'calm', two: 'lanterns', three: 'plum', four: 'aura', five: 'wind', six: 'blessing'
 };
 
 function handShapeTickCore(label, now, holdMs) {
   const sh = FINGER_SHAPE[label];
   if (!sh) return false;
-  // 画笔模式下手指优先落笔，只有五指张开才允许换形态
   if (INK.on && label !== 'five') return false;
-  if (shapeNow === sh && S.spreadT > 0.25) return false;
-  if (now - (HANDS.labelSince || now) < (holdMs || 750)) return false;
-  if (now - (S.lastShapeAt || 0) < 1500) return false;
+  if (shapeNow === sh) return false;
+  if (now - (HANDS.labelSince || now) < (holdMs || 700)) return false;
+  if (now - (S.lastShapeAt || 0) < 1400) return false;
   S.lastShapeAt = now;
-  S.spreadT = 1; S.galleryT = 0;
+  S.galleryT = 0;
   setShape(sh);
   return true;
 }
 
 /* V2 手势状态机：IDLE → CANDIDATE（保持计时）→ ACTIVE（发命令）→ COOLDOWN（防重复触发）
-   优先级仲裁：双手缩放 > 照片抓取 > 3D 绘制 > 场景旋转 > 形态切换
-   形态切换是最低优先级，抢不过上面任何一条，避免“想画画结果树开了花”。 */
+   苍松本体永立不散，手势只招引天地意境与星火：双手缩放 > 照片抓取 > 3D 绘制 > 招景 */
 const FSM = { state: 'IDLE', cmd: '待手势', since: 0, count: 0 };
 function fsmSet(state, cmd) {
   if (FSM.state === state && FSM.cmd === cmd) return;
   FSM.state = state; FSM.cmd = cmd; FSM.since = performance.now();
-  if (state === 'ACTIVE' && cmd.startsWith('形态')) FSM.count++;
+  if (state === 'ACTIVE' && cmd.startsWith('意境')) FSM.count++;
   const st = document.getElementById('fsmState'), cm = document.getElementById('fsmCmd');
   if (st) { st.textContent = state; st.classList.toggle('hot', state === 'ACTIVE'); }
   if (cm) cm.textContent = cmd;
@@ -2405,16 +1329,16 @@ function fsmSet(state, cmd) {
 function handShapeTick(label, now, holdMs) {
   const sh = FINGER_SHAPE[label];
   if (!sh) { fsmSet('IDLE', '待手势'); return false; }
-  if (INK.on && label !== 'five') { fsmSet('ACTIVE', '画笔占用 · 形态锁定'); return false; }
+  if (INK.on && label !== 'five') { fsmSet('ACTIVE', '画笔占用 · 意境锁定'); return false; }
   if (HANDS.hands.length >= 2) { fsmSet('ACTIVE', '双手缩放优先'); return false; }
   if (PHOTOGRAB.sp) { fsmSet('ACTIVE', '照片抓取优先'); return false; }
-  if (shapeNow === sh && S.spreadT > 0.25) { fsmSet('ACTIVE', '已是 ' + (SHAPE_LABEL[sh] || sh)); return false; }
-  if (now - (S.lastShapeAt || 0) < 1500) { fsmSet('COOLDOWN', '冷却中 ' + (1.5 - (now - S.lastShapeAt) / 1000).toFixed(1) + 's'); return false; }
-  const need = holdMs || 750;
+  if (shapeNow === sh) { fsmSet('ACTIVE', '已是 ' + (SHAPE_LABEL[sh] || sh)); return false; }
+  if (now - (S.lastShapeAt || 0) < 1400) { fsmSet('COOLDOWN', '冷却中 ' + (1.4 - (now - S.lastShapeAt) / 1000).toFixed(1) + 's'); return false; }
+  const need = holdMs || 700;
   const held = now - (HANDS.labelSince || now);
   if (held < need) { fsmSet('CANDIDATE', label + ' · 保持 ' + ((need - held) / 1000).toFixed(2) + 's'); return false; }
   const ok = handShapeTickCore(label, now, need);
-  if (ok) fsmSet('ACTIVE', '形态 → ' + (SHAPE_LABEL[sh] || sh));
+  if (ok) fsmSet('ACTIVE', '意境 → ' + (SHAPE_LABEL[sh] || sh));
   return ok;
 }
 
@@ -2422,49 +1346,47 @@ function applyHands(info) {
   const label = HANDS.label;
   const now = performance.now();
 
-  // 双手：距离决定镜头远近
+  // 双手：距离决定镜头远近（不拆散苍松）
   if (HANDS.hands.length >= 2) {
     const b = analyze(HANDS.hands[1], HANDS.aspect);
     const dd = Math.hypot((info.cx - b.cx) * HANDS.aspect, info.cy - b.cy);
     S.distT = clamp(BASE_D + (dd - 0.34) * 82, DIST_MIN, DIST_MAX);
-    S.spreadT = Math.max(S.spreadT, clamp((dd - 0.16) * 3.4, 0, 1));
   }
 
   switch (label) {
     case 'fist':
-      if (!INK.on) { S.spreadT = 0; S.galleryT = 0; }   // 画笔模式下握拳=抬笔，不收回树
+      if (!INK.on) handShapeTick('fist', now, 550);
       S.rotVel = damp(S.rotVel, 0, 4, 0.016);
       break;
     case 'two':
     case 'three':
     case 'four':
     case 'six':
-      handShapeTick(label, now, 750);
+      handShapeTick(label, now, 700);
       break;
     case 'five':
     case 'open':
-      S.spreadT = 1; S.galleryT = 0;
-      S.rotVel = Math.abs(info.cx - 0.5) < 0.07 ? 0 : (info.cx - 0.5) * -3.4;
-      handShapeTick('five', now, 750);
+      // 挥掌引清风拂松 + 轻缓旋转观树
+      S.rotVel = Math.abs(info.cx - 0.5) < 0.08 ? 0 : (info.cx - 0.5) * -2.6;
+      handShapeTick('five', now, 650);
       break;
     case 'point': {
-      if (INK.on) break;              // 画笔模式下由主循环落笔
-      if (now - HANDS.lastPoint > 900) {
+      if (INK.on) break;
+      // 食指点亮夜空烟花，倒映镜面黑水
+      if (now - HANDS.lastPoint > 820) {
         HANDS.lastPoint = now;
         const tip = info.tip;
-        burstAtHand(tip.x, tip.y, 6);
+        burstAtHand(tip.x, tip.y, 4.8);
       }
-      handShapeTick('point', now, 1150);   // 食指多举一会儿 → 爱心
       break;
     }
     case 'pinch': {
-      if (PHOTOGRAB.sp) break;         // 正在抓照片时不缩放镜头
-      // pinchD 已由 One Euro 滤波（原来这里还有一层 0.78 指数平滑，双层会让缩放明显滞后）
+      if (PHOTOGRAB.sp) break;
       S.distT = clamp(BASE_D + (info.pinchD - 0.42) * 75, DIST_MIN, DIST_MAX);
       break;
     }
     case 'ok': {
-      if (INK.on) {                       // 画笔模式：OK = 收工，保留作品
+      if (INK.on) {
         if (now - HANDS.lastWish > 1200) { HANDS.lastWish = now; setBrush(false); }
         break;
       }
@@ -2482,21 +1404,24 @@ function applyHands(info) {
 
 const gestureName = {
   none: '等待手势',
-  fist: '✊ 握拳 · 聚成宝树',
-  point: '☝ 1 指 · 烟花 / 同心结',
-  two: '✌ 2 指 · 红金宫灯',
-  three: '🖖 3 指 · 傲雪寒梅',
-  four: '4 指 · 祥云玉璧',
-  five: '🖐 5 指 · 太极星璇',
-  six: '🤘 6 指 · 平安喜乐',
-  ok: '👌 OK · 许愿 / 收工',
+  fist: '✊ 握拳 · 月下归宁',
+  point: '☝ 1 指 · 点亮烟花',
+  two: '✌ 2 指 · 天灯祈愿',
+  three: '🖖 3 指 · 风起落梅',
+  four: '🖐 4 指 · 灵气金脉',
+  five: '🖐 5 指 · 清风拂松',
+  six: '🤘 6 指 · 凌空吉语',
+  ok: '👌 OK · 祈福许愿',
   pinch: '🤏 捏合 · 缩放 / 抓照片'
 };
 function updateHud() {
   const g = HANDS.label;
-  $('gestName').textContent = HANDS.hands.length > 1 ? '🙌 双手 · 缩放' : (gestureName[g] || '等待手势');
-  $('gestConf').textContent = S.conf > 0 ? Math.round(S.conf * 100) + '%' : '—';
-  $('gestBar').style.width = (S.conf * 100).toFixed(0) + '%';
+  const gn = $('gestName');
+  if (gn) gn.textContent = HANDS.hands.length > 1 ? '🙌 双手 · 缩放' : (gestureName[g] || '等待手势');
+  const gc = $('gestConf');
+  if (gc) gc.textContent = S.conf > 0 ? Math.round(S.conf * 100) + '%' : '—';
+  const gb = $('gestBar');
+  if (gb) gb.style.width = (S.conf * 100).toFixed(0) + '%';
   document.querySelectorAll('.gchip').forEach(c => {
     const k = c.dataset.g;
     const on = (k === 'both' && HANDS.hands.length > 1) ||
@@ -2709,22 +1634,24 @@ function burstAtHand(nx, ny, power = 4.2) {
 }
 
 const WISHES = [
-  '愿今年所有的期盼，皆有回响，岁岁长安。',
-  '飞檐灯暖，瑞雪落梅。祝你平安喜乐。',
-  '愿你抬头见灯火，低头有清欢，万事顺遂。',
-  '千灯随手起，星尘化吉言，岁暮尽安然。',
-  '想见的人，会在下一场落梅雪里如期而至。',
-  '愿你眼中藏山海，心间长明灯，温暖常伴。',
-  '把心愿挂在宫灯下，这棵宝树会替你守护。'
+  '松风伴月，华灯映水，愿岁岁长安。',
+  '苍松长青，宫灯长明。祝你平安喜乐。',
+  '愿你抬头见明月，低头有清欢，万事顺遂。',
+  '千灯随风起，金脉护流年，岁暮尽安然。',
+  '想见的人，会在下一场落梅夜里如期而至。',
+  '愿你眼中藏江山，心间长明灯，温暖常伴。',
+  '把心愿挂在松间宫灯下，明月与黑水会替你守候。'
 ];
 let toastIdx = -1;
 function makeWish() {
+  FX.lanternBoost = 1.0;
+  FX.auraPulse = Math.max(FX.auraPulse, 0.75);
   for (let k = 0; k < 3; k++) {
     setTimeout(() => {
-      fireworks.burst(rand(-5, 5), rand(9, 14), rand(-2, 3), theme().fw, 180, 4.2, 1);
+      fireworks.burst(rand(-5, 5), rand(9, 13.5), rand(-2, 2), theme().fw, 170, 4.0, 1);
     }, k * 170);
   }
-  sfxChime(); sfxBoom(1);
+  sfxChime(); sfxBoom(0.95);
   let i = Math.floor(Math.random() * WISHES.length);
   if (i === toastIdx) i = (i + 1) % WISHES.length;
   toastIdx = i;
@@ -2948,15 +1875,14 @@ function cycleInkColor() {
 
 function setBrush(on) {
   INK.on = on;
-  $('brushBar').classList.toggle('show', on);
-  $('btnBrush').classList.toggle('on', on);
+  $('brushBar')?.classList.toggle('show', on);
+  $('btnBrush')?.classList.toggle('on', on);
   if (on) {
-    setTunePanel(false);                    // 画笔与调节面板互斥，避免右侧挤在一起
+    setTunePanel(false);
     if (demoMode) toggleDemo();
-    if (!S.spreadLocked) { S.spreadT = 1; S.spread = 1; }
     S.galleryT = 0; S.rot = 0;
     INK.depth = 0; INK.depthDir = 1; INK.autoDepth = true; syncDepthUI();
-    toast('画笔已开 · ☝食指落笔，✊握拳抬笔；每笔自动换一层，滚轮/↑↓ 手动换层', 4400);
+    toast('画笔已开 · 拖拽或食指落笔，作品悬于苍松之间', 4000);
   } else {
     inkEnd();
     toast('收工 · 作品留在三维里，转动视角去看它的前后层次', 2600);
@@ -3121,12 +2047,11 @@ $('photoModal').addEventListener('click', () => {
    13. 主题 / 净屏 / 分享
    ============================================================ */
 function setTheme(k) {
-  const next = resolveThemeKey(k, 'cinnabar');
+  const next = resolveThemeKey(k, 'landscape');
   themeKey = next;
   document.body.dataset.theme = next;
   syncThemeUniforms();
   paintTree();
-  if (S.spread > 0.2) paintShape(shapeNow);
   document.querySelectorAll('.swatch').forEach(s => s.classList.toggle('on', s.dataset.theme === next));
   document.querySelectorAll('#sThemes .sChip').forEach(x => x.classList.toggle('on', x.dataset.th === next));
   applyThemeMood(next);
@@ -3139,14 +2064,15 @@ document.querySelectorAll('.swatch').forEach(s => {
 function setClean(on) {
   S.clean = on;
   document.body.classList.toggle('clean', on);
-  if (on) toast('净屏观赏中 · 右侧可退出', 2000);
+  if (on) toast('净屏观赏中 · 右上可退出', 2000);
 }
 function resetView() {
-  S.rot = 0; S.rotVel = 0; S.spreadT = 0; S.galleryT = 0; S.distT = BASE_D;
+  S.rot = 0; S.rotVel = 0; S.galleryT = 0; S.distT = BASE_D;
+  setShape('calm', true);
 }
 
 function shareLink() {
-  const name = ($('toName').innerText || '').trim().slice(0, 40);
+  const name = ($('toName')?.innerText || '').trim().slice(0, 40);
   const base = location.href.split('#')[0].split('?')[0];
   const url = base + '?to=' + encodeURIComponent(name);
   const done = () => toast('链接已复制，发给那个人吧 🔗');
@@ -3164,51 +2090,62 @@ let introGone = false;
 function dismissIntro() {
   if (introGone) return;
   introGone = true;
-  $('intro').classList.add('hide');
-  setTimeout(() => { $('intro').style.display = 'none'; }, 900);
-  $('wishCard').classList.add('show');
-  $('gestureBar').classList.add('show');
-  $('shapeBar').classList.add('show');
+  const intro = $('intro');
+  if (intro) {
+    intro.classList.add('hide');
+    setTimeout(() => { intro.style.display = 'none'; }, 900);
+  }
+  $('wishCard')?.classList.add('show');
+  $('dockBar')?.classList.add('show');
+  $('gestureBar')?.classList.add('show');
+  $('shapeBar')?.classList.add('show');
 }
 
-$('btnStartCam').addEventListener('click', async () => {
+onEl('btnStartCam', 'click', async () => {
   dismissIntro();
-  $('btnStartCam').textContent = '正在唤醒摄像头…';
+  const b = $('btnStartCam');
+  if (b) b.textContent = '正在唤醒摄像头…';
   const ok = await enableHands();
-  $('btnStartCam').textContent = ok ? '手势已开启' : '开启失败 · 可重试';
+  if (b) b.textContent = ok ? '手势已开启' : '开启失败 · 可重试';
 });
-$('btnStartMouse').addEventListener('click', () => {
+onEl('btnStartMouse', 'click', () => {
   dismissIntro();
-  toast('拖拽旋转 · 滚轮缩放 · 点击放烟花 · 空格切换聚散', 3600);
+  toast('拖拽旋转 · 滚轮缩放 · 点击夜空放烟花 · 下方切换意境', 3400);
 });
 
-$('btnCam').addEventListener('click', async () => {
+onEl('btnCam', 'click', async () => {
+  if (IS_MOBILE) return;
   if (HANDS.running) { disableHands(); toast('手势已关闭'); }
   else {
     const ok = await enableHands();
     if (!ok) toast('摄像头没打开，可以用鼠标交互');
   }
 });
-$('btnPhoto').addEventListener('click', () => {
+onEl('btnPhoto', 'click', () => {
   setPhotoPanel(true);
-  $('photoInput').click();
+  $('photoInput')?.click();
 });
-$('photoInput').addEventListener('change', e => {
+onEl('photoInput', 'change', e => {
   handleFiles(e.target.files);
   e.target.value = '';
 });
-$('btnMusic').addEventListener('click', () => {
+onEl('btnMusic', 'click', () => {
   S.muted = !S.muted;
   musicToggle(!S.muted);
   toast(S.muted ? '音乐已关闭' : '五声古韵 · on', 1600);
 });
-$('btnFull').addEventListener('click', () => {
+onEl('btnFull', 'click', () => {
   if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => toast('全屏被浏览器拦下了'));
   else document.exitFullscreen?.();
 });
-$('btnClean').addEventListener('click', () => setClean(true));
-$('exitClean').addEventListener('click', () => setClean(false));
-$('btnShare').addEventListener('click', shareLink);
+onEl('btnClean', 'click', () => setClean(true));
+onEl('exitClean', 'click', () => setClean(false));
+onEl('btnShare', 'click', shareLink);
+onEl('btnFire', 'click', () => {
+  fireworks.burst(rand(-4.5, 4.5), rand(8.8, 12.2), rand(-1.5, 1.5), theme().fw, 220, 4.2, 1);
+  setTimeout(() => fireworks.burst(rand(-7.5, 7.5), rand(7.5, 11.2), rand(-2, 1), theme().fw, 180, 3.8, 1), 220);
+  sfxBoom(0.9);
+});
 
 /* 保存当前画面为 PNG */
 let snapRequest = 0;
@@ -3216,26 +2153,24 @@ function saveSnapshot() {
   snapRequest = 1;
   toast('正在生成图片…', 1200);
 }
-$('btnShot').addEventListener('click', saveSnapshot);
+onEl('btnShot', 'click', saveSnapshot);
 
-/* 演示模式：环绕运镜 + 形态自动轮播 */
+/* 演示模式：环绕运镜 + 意境自动轮播 */
 let demoMode = false, demoSwitchAt = 0;
 function toggleDemo() {
   demoMode = !demoMode;
-  $('btnDemo').classList.toggle('on', demoMode);
+  $('btnDemo')?.classList.toggle('on', demoMode);
   if (demoMode) {
-    S.spreadT = 1;
-    demoSwitchAt = performance.now() + 8000;
-    toast('演示模式 · 镜头环绕 · 每 8 秒换一种形态', 3000);
+    demoSwitchAt = performance.now() + 7000;
+    toast('演示模式 · 缓绕观松 · 每 7 秒轮换东方意境', 3000);
   } else {
-    S.spreadT = 0;
     toast('演示模式已关闭', 1600);
   }
 }
-$('btnDemo').addEventListener('click', toggleDemo);
+onEl('btnDemo', 'click', toggleDemo);
 
 /* 画笔：色板 / 撤销 / 清空 / 开关 */
-$('btnBrush').addEventListener('click', () => setBrush(!INK.on));
+onEl('btnBrush', 'click', () => setBrush(!INK.on));
 document.querySelectorAll('.bcolor').forEach(b => b.addEventListener('click', () => {
   INK.color = b.dataset.c;
   document.querySelectorAll('.bcolor').forEach(x => x.classList.toggle('on', x === b));
@@ -3243,10 +2178,10 @@ document.querySelectorAll('.bcolor').forEach(b => b.addEventListener('click', ()
     : ('笔色 ' + ({'#e63b2e':'朱砂','#ffd166':'赤金','#2ec49f':'石绿','#6cb8eb':'天青','#c084e8':'紫棠','#f7f2e8':'月白'}[b.dataset.c] || ''));
   toast(label + ' · 下一笔生效', 1800);
 }));
-$('btnUndo').addEventListener('click', inkUndo);
-$('btnClear').addEventListener('click', inkClear);
-$('btnShallow').addEventListener('click', () => setDepth(INK.depth - 0.8, true));
-$('btnDeep').addEventListener('click', () => setDepth(INK.depth + 0.8, true));
+onEl('btnUndo', 'click', inkUndo);
+onEl('btnClear', 'click', inkClear);
+onEl('btnShallow', 'click', () => setDepth(INK.depth - 0.8, true));
+onEl('btnDeep', 'click', () => setDepth(INK.depth + 0.8, true));
 
 /* ---------- 面板：粒子调节 / 照片管理 ---------- */
 function setTunePanel(on) {
@@ -3303,29 +2238,33 @@ TUNE_UI.forEach(it => {
   });
 });
 
-$('btnTune').addEventListener('click', () => setTunePanel(!$('tunePanel').classList.contains('show')));
-$('tpClose').addEventListener('click', () => setTunePanel(false));
-$('tpReset').addEventListener('click', () => {
+onEl('btnTune', 'click', () => { const p = $('tunePanel'); if (p) setTunePanel(!p.classList.contains('show')); });
+onEl('tpClose', 'click', () => setTunePanel(false));
+onEl('tpReset', 'click', () => {
   Object.assign(TUNE, TUNE_DEFAULT);
   syncTuneUI();
   rebuildTree(TUNE_DEFAULT.count);
   saveTune();
   toast('粒子参数已恢复默认', 1800);
 });
-$('ppAdd').addEventListener('click', () => $('photoInput').click());
+onEl('ppAdd', 'click', () => $('photoInput')?.click());
 
 // 文字编辑
 const nameEl = $('toName'), msgEl = $('toMsg');
 function saveWords() {
   try {
-    localStorage.setItem('oriental-tree-name', nameEl.innerText.trim());
-    localStorage.setItem('oriental-tree-msg', msgEl.innerText.trim());
+    if (nameEl) localStorage.setItem('oriental-tree-name', nameEl.innerText.trim());
+    if (msgEl) localStorage.setItem('oriental-tree-msg', msgEl.innerText.trim());
   } catch (e) {}
 }
-nameEl.addEventListener('input', saveWords);
-msgEl.addEventListener('input', saveWords);
-nameEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); msgEl.focus(); } });
-msgEl.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); msgEl.blur(); } });
+if (nameEl) {
+  nameEl.addEventListener('input', saveWords);
+  nameEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); msgEl?.focus(); } });
+}
+if (msgEl) {
+  msgEl.addEventListener('input', saveWords);
+  msgEl.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); msgEl.blur(); } });
+}
 
 /* ============================================================
    15. 指针 / 触摸
@@ -3431,16 +2370,14 @@ document.addEventListener('paste', e => {
 addEventListener('keydown', e => {
   if (e.target && e.target.isContentEditable) return;
   const k = e.key.toLowerCase();
-  if (k === ' ') { e.preventDefault(); S.spreadT = S.spreadT > 0.5 ? 0 : 1; S.galleryT = 0; sfxChime(); }
-  else if (k === 'f') burstAtScreen(innerWidth * rand(0.3, 0.7), innerHeight * rand(0.15, 0.45), 4.6, 240);
-  else if (k === 'c') { if (HANDS.running) disableHands(); else enableHands(); }
-  else if (k === 'm') { S.muted = !S.muted; musicToggle(!S.muted); $('btnMusic').classList.toggle('on', !S.muted); }
+  if (k === ' ') { e.preventDefault(); setShape(shapeNow === 'calm' ? 'wind' : 'calm'); }
+  else if (k === 'f') burstAtScreen(innerWidth * rand(0.3, 0.7), innerHeight * rand(0.15, 0.45), 4.4, 220);
+  else if (k === 'c' && !IS_MOBILE) { if (HANDS.running) disableHands(); else enableHands(); }
+  else if (k === 'm') { S.muted = !S.muted; musicToggle(!S.muted); $('btnMusic')?.classList.toggle('on', !S.muted); }
   else if (k === 'h') setClean(!S.clean);
-  else if (k === 'g') { S.galleryT = S.galleryT > 0.5 ? 0 : 1; S.spreadT = S.galleryT ? 0.78 : 0; }
+  else if (k === 'g') { S.galleryT = S.galleryT > 0.5 ? 0 : 1; }
   else if (k === 'r') resetView();
-  else if (k >= '1' && k <= '6') { setShape(SHAPE_ORDER[Number(k) - 1]); }
   else if (k === 'd') toggleDemo();
-  else if (k === 'e') saveSnapshot();
   else if (k === 'p') setBrush(!INK.on);
   else if (k === 'z') inkUndo();
   else if (k === 'i') demoInk();
@@ -3485,41 +2422,45 @@ function frame() {
   if (HANDS.running) tickHands(performance.now());
 
   // 状态阻尼
-  S.spread = damp(S.spread, S.spreadT, 3.8, dt);
+  S.spread = damp(S.spread, S.spreadT, 3.2, dt);
   S.gallery = damp(S.gallery, S.galleryT, 3.2, dt);
   S.dist = damp(S.dist, S.distT, 3.4, dt);
-  S.dawn = damp(S.dawn, INK.on ? 0.4 : 1, 1.5, dt);
+  S.dawn = damp(S.dawn, INK.on ? 0.55 : 1, 1.5, dt);
 
-  // 旋转（限制在正面视野，松手回中）
-  // 旋转（演示模式自动环绕；否则限制在正面视野，松手回中）
   if (demoMode) {
-    S.rot = Math.sin(t * 0.32) * 0.95;
+    S.rot = Math.sin(t * 0.28) * 0.55;
   } else {
-    S.rot += S.rotVel * dt;                  // 角度持续累积，可转整圈
+    S.rot += S.rotVel * dt;
     if (!HANDS.hands.length || S.label === 'none') S.rotVel = damp(S.rotVel, 0, 3.0, dt);
   }
 
   tree.group.rotation.y = S.rot;
   tree.uni.uSpread.value = S.spread;
   tree.uni.uDawn.value = S.dawn;
-  tree.uni.uScale.value = 1 + S.spread * 0.06;
-
-  const pulse = 1 + Math.sin(t * 2.1) * 0.06;
-  const starFade = Math.max(0, 1 - S.spread * 1.06);
-  tree.halo.scale.set(2.55 * pulse, 2.55 * pulse, 1);
-  tree.halo.material.opacity = (0.12 + 0.05 * Math.sin(t * 1.6)) * S.dawn * starFade;
-  tree.starSprite.scale.set(2.35 * pulse, 2.35 * pulse, 1);
-  tree.starSprite.material.opacity = (0.36 + 0.08 * Math.sin(t * 1.4)) * S.dawn * starFade;
-  tree.core.material.opacity = 0.14 * (1 - S.spread * 0.7) * S.dawn;
-
-  // 相机（竖屏时抬高视点，让宝树自然落于祝福卡下方）
-  const portraitShift = innerWidth / innerHeight < 0.78 ? 1.55 : 0;
-  camera.position.z = S.dist;
-  camera.position.x = damp(camera.position.x, mouse.x * 1.3, 2.2, dt);
-  camera.position.y = damp(camera.position.y, 5.2 + portraitShift * 0.5 + S.spread * 1.2 - mouse.y * 0.8, 2.4, dt);
-  camera.lookAt(0, 4.7 + portraitShift + S.spread * 0.8, 0);
+  tree.uni.uScale.value = 1 + S.spread * 0.04;
 
   tickMorph(dt);
+
+  if (pineSculpture) {
+    pineSculpture.update(t, dt, {
+      breeze: FX.breeze,
+      auraPulse: FX.auraPulse,
+      lanternBoost: FX.lanternBoost,
+      ribbonSpeed: FX.ribbonSpeed,
+      opacity: S.dawn,
+      treeRotY: S.rot
+    });
+  }
+  if (skyCalligraphy) skyCalligraphy.update(t, dt, U.uPixel.value);
+  if (mirrorWater) mirrorWater.update(t, FX.breeze);
+
+  // 相机：水平展开的迎客苍松 + 底部 27% 玄墨水面倒影，竖屏手机自动平稳居中
+  const portraitShift = innerWidth / innerHeight < 0.78 ? 0.65 : 0;
+  camera.position.z = S.dist;
+  camera.position.x = damp(camera.position.x, mouse.x * 0.95, 2.2, dt);
+  camera.position.y = damp(camera.position.y, 4.85 + portraitShift * 0.45 - mouse.y * 0.55, 2.4, dt);
+  camera.lookAt(0.0, 4.30 + portraitShift * 0.65, 0);
+  camera.updateMatrixWorld();
 
   // 落笔层参考环：跟着当前深度走，画笔关闭后淡出
   if (INK.guide) {
@@ -3556,9 +2497,9 @@ function frame() {
     }
   }
 
-  // 演示模式：每 8 秒轮换形态
+  // 演示模式：每 7 秒轮换东方意境
   if (demoMode && performance.now() > demoSwitchAt) {
-    demoSwitchAt = performance.now() + 8000;
+    demoSwitchAt = performance.now() + 7000;
     const idx = (SHAPE_ORDER.indexOf(shapeNow) + 1) % SHAPE_ORDER.length;
     setShape(SHAPE_ORDER[idx], true);
   }
@@ -3582,12 +2523,14 @@ function frame() {
   tickPhotoGrab(dt);
   fireworks.update(dt);
 
-  // 自动氛围烟花（不发声）
+  // 自动氛围烟花（克制稀疏，保留苍松与镜水静美）
   if (t > S.autoBurstAt && !S.clean) {
-    S.autoBurstAt = t + rand(9, 18);
-    fireworks.burst(rand(-9, 9), rand(4, 12), rand(-4, 4), theme().fw, 150, 4.2, 1);
+    S.autoBurstAt = t + rand(15, 26);
+    fireworks.burst(rand(-8, 6), rand(8.5, 12.2), rand(-3, 2), theme().fw, 120, 3.6, 1);
   }
 
+  // 先渲染实时镜面水波倒影，再执行主场景与辉光合成
+  if (mirrorWater) mirrorWater.renderReflection(renderer, scene, camera);
   composer.render();
 
   if (snapRequest) {
@@ -3618,7 +2561,8 @@ function frame() {
 
   frames++;
   if (frames === 3) {
-    $('loadBar').style.width = '100%';
+    const lb = $('loadBar');
+    if (lb) lb.style.width = '100%';
     setTimeout(() => {
       const l = $('loader');
       if (!l) return;
@@ -3683,7 +2627,7 @@ const FIELD_NAME = ['关', '排斥', '吸引', '涡旋'];
 const V2_PARAMS = new URLSearchParams(location.search);
 let FIELD_SIM = parseFloat(V2_PARAMS.get('fieldSim') || '0') || 0;
 if (V2_PARAMS.get('field')) FIELD.mode = Math.max(0, Math.min(3, parseInt(V2_PARAMS.get('field'), 10) || 0));
-const THEME_GAIN = { cinnabar: 1.05, landscape: 1.02, celadon: 1.02, peach: 1.0, guochao: 1.18 };
+const THEME_GAIN = { landscape: 1.0, cinnabar: 1.04, celadon: 1.02, peach: 1.0, guochao: 1.15 };
 function glowNow() { return TUNE.glow * (THEME_GAIN[themeKey] || 1); }
 function applyThemeMood(k) { if (bloomPass) bloomPass.strength = TUNE.glow * (THEME_GAIN[k] || 1); }
 
@@ -3798,7 +2742,6 @@ async function initGpuCompute() {
     });
     GPU.active = decision.active;
     syncGpuHud();
-    toast('WebGPU 已启用 · 粒子物理走 ping-pong compute', 2600);
   } catch (e: any) {
     GPU.error = 'WebGPU 初始化失败';
     GPU.ready = true; // WebGL 渲染仍在跑，后端可用
@@ -3827,7 +2770,7 @@ function tickHud() {
   if (now - V2HUD.last > 600) {
     V2HUD.fps = Math.round(V2HUD.frames * 1000 / (now - V2HUD.last));
     V2HUD.frames = 0; V2HUD.last = now;
-    const f = hudFps, pc = hudPart, ff = fsmField;
+    const f = $('hudFps'), pc = $('hudPart'), ff = $('fsmField');
     if (f) f.textContent = V2HUD.fps + ' fps';
     if (pc) pc.textContent = (tree.meta.kind.length / 1000).toFixed(1) + 'k 粒子';
     if (ff) ff.textContent = '力场 ' + FIELD_NAME[FIELD.mode] + ' · 强度 ' + FIELD.power.toFixed(2);
@@ -3960,7 +2903,7 @@ function updateField(dt) {
   tickHud();
 }
 
-/* 工作室面板 */
+/* 工作室面板（兼容层：主编辑器由 src/ui/editor.ts 挂载） */
 const studioEl = $('studioPanel');
 function setStudio(on) {
   if (!studioEl) return;
@@ -3970,11 +2913,13 @@ function setStudio(on) {
   if (on) {
     setTunePanel(false); if (INK.on) setBrush(false);
     document.querySelectorAll('#sField .sChip').forEach(x => x.classList.toggle('on', Number(x.dataset.f) === FIELD.mode));
-    rngField.value = String(FIELD.power); vField.textContent = FIELD.power.toFixed(2);
+    const rf = $('rngField'), vf = $('vField');
+    if (rf) rf.value = String(FIELD.power);
+    if (vf) vf.textContent = FIELD.power.toFixed(2);
   }
 }
-$('btnStudio').addEventListener('click', () => setStudio(!studioEl.classList.contains('show')));
-$('studioClose').addEventListener('click', () => setStudio(false));
+onEl('btnStudio', 'click', () => { if (studioEl) setStudio(!studioEl.classList.contains('show')); });
+onEl('studioClose', 'click', () => setStudio(false));
 
 document.querySelectorAll('#sThemes .sChip').forEach(b => {
   b.dataset.th = b.dataset.th || '';
@@ -3985,22 +2930,23 @@ document.querySelectorAll('#sField .sChip').forEach(b => {
   b.addEventListener('click', () => {
     FIELD.mode = Number(b.dataset.f) || 0;
     document.querySelectorAll('#sField .sChip').forEach(x => x.classList.toggle('on', x === b));
-    if (FIELD.mode) toast('力场：' + FIELD_NAME[FIELD.mode] + ' · 手掌靠近树，粒子会跟着你动', 2200);
+    if (FIELD.mode) toast('力场：' + FIELD_NAME[FIELD.mode] + ' · 手掌靠近苍松，松尘随掌流动', 2200);
   });
 });
-$('rngField').addEventListener('input', e => {
+onEl('rngField', 'input', e => {
   FIELD.power = Number(e.target.value);
-  $('vField').textContent = FIELD.power.toFixed(2);
+  const vf = $('vField');
+  if (vf) vf.textContent = FIELD.power.toFixed(2);
 });
-$('btnPulse').addEventListener('click', () => {
+onEl('btnPulse', 'click', () => {
   FIELD.pulse = true;
   toast('脉冲冲击波 · 从掌心向外扩散', 1600);
 });
-$('btnFieldHelp').addEventListener('click', () => {
+onEl('btnFieldHelp', 'click', () => {
   toast('力场：排斥=粒子逃离手掌，吸引=涌向掌心，涡旋=绕手掌旋转；脉冲=一圈向外扩散的冲击波', 4200);
 });
 
-/* 场景预设：主题 / 形态 / 调参 / 力场 打包成一份 JSON */
+/* 场景预设：主题 / 意境 / 调参 / 力场 打包成一份 JSON */
 function gatherPreset() {
   const p = { v: 2, theme: themeKey, shape: shapeNow, field: { mode: FIELD.mode, power: FIELD.power }, tune: {} };
   for (const k in TUNE_DEFAULT) p.tune[k] = TUNE[k];
@@ -4021,8 +2967,9 @@ function loadPreset() {
     FIELD.mode = Number(p.field.mode) || 0;
     FIELD.power = Number(p.field.power) || 1;
     document.querySelectorAll('#sField .sChip').forEach(x => x.classList.toggle('on', Number(x.dataset.f) === FIELD.mode));
-    $('rngField').value = String(FIELD.power);
-    $('vField').textContent = FIELD.power.toFixed(2);
+    const rf = $('rngField'), vf = $('vField');
+    if (rf) rf.value = String(FIELD.power);
+    if (vf) vf.textContent = FIELD.power.toFixed(2);
   }
   if (p.tune) {
     for (const k in TUNE_DEFAULT) if (typeof p.tune[k] === 'number') TUNE[k] = p.tune[k];
@@ -4042,9 +2989,9 @@ function downloadBlob(name, blob) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
-$('btnSavePreset').addEventListener('click', savePreset);
-$('btnLoadPreset').addEventListener('click', loadPreset);
-$('btnExportCfg').addEventListener('click', () => {
+onEl('btnSavePreset', 'click', savePreset);
+onEl('btnLoadPreset', 'click', loadPreset);
+onEl('btnExportCfg', 'click', () => {
   downloadBlob('oriental-tree-scene.json', new Blob([JSON.stringify(gatherPreset(), null, 2)], { type: 'application/json' }));
   toast('配置已导出 JSON', 2000);
 });
@@ -4063,38 +3010,41 @@ function toggleRec() {
     REC.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     REC.onstop = () => {
       const blob = new Blob(chunks, { type: 'video/webm' });
-      downloadBlob('oriental-tree-' + Date.now() + '.webm', blob);
+      downloadBlob('oriental-pine-' + Date.now() + '.webm', blob);
       toast('已导出 webm · ' + (blob.size / 1048576).toFixed(1) + ' MB', 2400);
       REC = null;
       clearTimeout(recTimer);
       recBtnLabel('录制 8 秒');
-      $('btnRec').classList.add('rec');
+      $('btnRec')?.classList.add('rec');
     };
     REC.start();
     recBtnLabel('● 录制中 · 点此停止');
-    $('btnRec').classList.remove('rec');
+    $('btnRec')?.classList.remove('rec');
     recTimer = setTimeout(() => { if (REC) REC.stop(); }, 8000);
-    toast('录制 8 秒：试试比耶开花 + 手掌推粒子', 2600);
+    toast('录制 8 秒：试试切换意境或滑动松风', 2600);
   } catch (e) {
     REC = null;
     toast('录制失败：' + (e && e.message), 2600);
   }
 }
-$('btnRec').addEventListener('click', toggleRec);
+onEl('btnRec', 'click', toggleRec);
 
 /* 对外 API：编辑器 / 自动化测试 / 共创者都从这里进，不直接改 Three.js */
 const LAYERS = () => ({
-  sky: scene.getObjectByName('sky'),
+  tree: tree.points,
+  wood: scene.getObjectByName('pineWood'),
+  palaceLanterns: scene.getObjectByName('palaceLanterns'),
+  silkRibbon: scene.getObjectByName('silkRibbon'),
+  moon: scene.getObjectByName('moonDisc'),
+  star: scene.getObjectByName('moonDisc'),
+  skyBlessing: scene.getObjectByName('skyBlessing'),
+  ground: scene.getObjectByName('ground'),
+  lanterns: scene.getObjectByName('lanterns'),
   snow: scene.getObjectByName('snow'),
   aurora: scene.getObjectByName('aurora'),
-  lanterns: scene.getObjectByName('lanterns'),
   nebula: scene.getObjectByName('neb'),
-  ground: scene.getObjectByName('ground'),
-  groundDisc: scene.getObjectByName('groundDisc'),
-  tree: tree.group,
+  sky: scene.getObjectByName('sky'),
   photos: photoGroup,
-  star: scene.getObjectByName('treeStar'),
-  halo: scene.getObjectByName('treeHalo'),
   ink: INK.points,
   fireworks: scene.getObjectByName('fw')
 });
@@ -4110,8 +3060,9 @@ function addPhotoFromFile(file) {
 }
 
 const api = {
-  version: '3.0.0-oriental',
-  // 主题 / 形态
+  version: '4.0.0-oriental-pine',
+  isMobile: IS_MOBILE,
+  // 主题 / 意境
   get theme() { return themeKey; },
   setTheme, themes: Object.keys(THEMES), themeLabels: Object.fromEntries(Object.keys(THEMES).map(k => [k, THEMES[k].label || k])),
   get shape() { return shapeNow; },
@@ -4129,6 +3080,18 @@ const api = {
   },
   // 鼠标当手
   pointer: POINTER,
+  // 快捷工具动作（供极简工坊抽屉调用）
+  toggleBrush: () => setBrush(!INK.on),
+  isBrushOn: () => INK.on,
+  openPhotos: () => { setPhotoPanel(true); $('photoInput')?.click(); },
+  toggleDemo,
+  isDemoOn: () => demoMode,
+  share: shareLink,
+  wish: makeWish,
+  burstFirework: () => {
+    fireworks.burst(rand(-4.5, 4.5), rand(8.8, 12.2), rand(-1.5, 1.5), theme().fw, 220, 4.2, 1);
+    sfxBoom(0.9);
+  },
   // 渲染后端（WebGPU ping-pong compute / WebGL）
   backend: () => ({ mode: GPU.mode, active: GPU.active, ready: GPU.ready, error: GPU.error, readbackHz: GPU.readbackHz, gpuResident: !!GPU.fbo }),
   setBackend: setGpuBackend,
@@ -4178,24 +3141,23 @@ const api = {
     backendError: GPU.error
   }),
   camera: HANDS,
-  // 手势控制器：真机调参 / 离线回放自测都读这里
   gesture: () => CTRL.debug(),
-  // 调试用内部句柄
-  debug: { S, TUNE, tree: () => tree, INK, PHOTOGRAB, FSM, CTRL, analyze, applyHands, handShapeTick, tickPhotoGrab, screenToWorld, scene, renderer, camera }
+  debug: { S, TUNE, FX, tree: () => tree, pineSculpture, mirrorWater, skyCalligraphy, INK, PHOTOGRAB, FSM, CTRL, analyze, applyHands, handShapeTick, tickPhotoGrab, screenToWorld, scene, renderer, camera }
 };
 window.__aurora = api;
 
 /* 旧调试入口保留（?debug=1） */
 if (/[?&]debug=1/.test(location.search)) {
   window.__xmas = {
-    analyze, applyHands, handShapeTick, HANDS, S, TUNE, tree: () => tree, INK,
+    analyze, applyHands, handShapeTick, HANDS, S, TUNE, FX, tree: () => tree, INK,
     setShape, rebuildTree, PHOTOGRAB, SHAPE_ORDER, FINGER_SHAPE,
     tickPhotoGrab, handTipLocal, photos: () => photos, camera,
     V2: { FIELD, FSM, gatherPreset, setStudio, updateField, glowNow }
   };
 }
 
-$('loadBar').style.width = '45%';
+const lbInit = $('loadBar');
+if (lbInit) lbInit.style.width = '45%';
 
 (function boot() {
   const params = new URLSearchParams(location.search);
@@ -4219,12 +3181,15 @@ $('loadBar').style.width = '45%';
     storedName = localStorage.getItem('oriental-tree-name') || '';
     storedMsg = localStorage.getItem('oriental-tree-msg') || '';
   } catch (e) {}
-  if (nameParam) nameEl.textContent = nameParam.slice(0, 40);
-  else if (storedName) nameEl.textContent = storedName;
-  if (storedMsg) msgEl.textContent = storedMsg;
+  if (nameEl) {
+    if (nameParam) nameEl.textContent = nameParam.slice(0, 40);
+    else if (storedName) nameEl.textContent = storedName;
+  }
+  if (msgEl && storedMsg) msgEl.textContent = storedMsg;
 
   const d = new Date();
-  $('dateLabel').textContent = d.getFullYear() + ' · 12 · 25';
+  const dl = $('dateLabel');
+  if (dl) dl.textContent = d.getFullYear() + ' · 12 · 25';
 
   // 可分享/可调试的状态预设
   const raw = params.get('spread');
@@ -4242,51 +3207,43 @@ $('loadBar').style.width = '45%';
   const hideList = (params.get('hide') || '').split(',').filter(Boolean);
   if (hideList.length) scene.traverse(o => { if (hideList.includes(o.name)) o.visible = false; });
 
-  // ?shape=knot|lantern|plum|jade|taiji|calligraphy (兼容旧参数 heart|star|flake|wreath|galaxy|text)
+  // ?shape=calm|wind|lanterns|plum|aura|blessing (向下兼容旧参数)
   const rawShp = params.get('shape');
   const shp = rawShp ? resolveShapeKey(rawShp, '') : '';
   if (shp && SHAPE_LABEL[shp]) {
     dismissIntro();
-    buildShapeInto(shp, tree.aShapeB);
-    tree.aShapeA.set(tree.aShapeB);
-    tree.geo.attributes.aShapeA.needsUpdate = true;
-    tree.geo.attributes.aShapeB.needsUpdate = true;
     shapeNow = shp;
-    paintShape(shp);
-    S.spread = S.spreadT = 1;
-    tree.uni.uMorph.value = 0;
+    applyEffectTargets(shp, true);
     document.querySelectorAll('.shchip').forEach(b => b.classList.toggle('on', b.dataset.shape === shp));
   }
   if (params.get('fire') === '1') {
     setTimeout(() => {
-      fireworks.burst(rand(-6, 6), rand(8, 13), rand(-2, 3), theme().fw, 260, 4.6, 1);
-      fireworks.burst(rand(-9, 9), rand(5, 9), rand(-3, 3), theme().fw, 200, 3.8, 1);
+      fireworks.burst(rand(-5, 5), rand(8.5, 12.2), rand(-1.5, 2), theme().fw, 240, 4.4, 1);
+      fireworks.burst(rand(-8, 8), rand(6.5, 10.5), rand(-2, 2), theme().fw, 180, 3.8, 1);
+    }, 1400);
+  }
+
+  // 手机 / 触屏端完全无摄像头：立即直入苍松明月画境，绝不弹摄像头授权引导
+  if (IS_MOBILE) {
+    dismissIntro();
+    const intro = $('intro');
+    if (intro) intro.style.display = 'none';
+  } else {
+    setTimeout(() => {
+      $('wishCard')?.classList.add('show');
+      $('dockBar')?.classList.add('show');
+    }, 800);
+
+    // 仅桌面端在引导关闭后轻脉冲提示手势入口
+    const pulseTimer = setInterval(() => {
+      const bc = $('btnCam');
+      if (!bc || HANDS.running) { bc?.classList.remove('pulse'); clearInterval(pulseTimer); return; }
+      if (introGone) bc.classList.add('pulse');
     }, 1500);
-  }
 
-  // 首屏自动亮起，引导卡浮在上面
-  setTimeout(() => {
-    $('wishCard').classList.add('show');
-    $('gestureBar').classList.add('show');
-    $('shapeBar').classList.add('show');
-  }, 900);
-
-  // 三次无操作也提示一次
-  setTimeout(() => { if (!introGone) toast('抬起手掌，这棵树会回应你', 2600); }, 2200);
-
-  // 引导关闭后仍未开摄像头 → 轻脉冲提示入口按钮（不弹窗打扰）
-  const pulseTimer = setInterval(() => {
-    if (HANDS.running) { $('btnCam').classList.remove('pulse'); clearInterval(pulseTimer); return; }
-    if (introGone) $('btnCam').classList.add('pulse');
-  }, 1500);
-
-  // 手机端自动进入（无摄像头授权弹窗打扰）
-  if (LOW) {
-    setTimeout(() => { if (!introGone) dismissIntro(); }, 6000);
-  }
-  // 分享链接 / 展示模式：直接进树
-  if (nameParam || params.get('show') === '1') {
-    setTimeout(() => { if (!introGone) dismissIntro(); }, 900);
+    if (nameParam || params.get('show') === '1') {
+      setTimeout(() => { if (!introGone) dismissIntro(); }, 800);
+    }
   }
 })();
 

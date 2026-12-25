@@ -2,8 +2,8 @@
  * 引擎对外的语义 API 契约。
  * 编辑器 / 鼠标输入 / 测试都只依赖这里的类型，不直接摸 Three.js 内部。
  */
-export type ThemeKey = 'cinnabar' | 'landscape' | 'celadon' | 'peach' | 'guochao';
-export type ShapeKey = 'knot' | 'lantern' | 'plum' | 'jade' | 'taiji' | 'calligraphy';
+export type ThemeKey = 'landscape' | 'cinnabar' | 'celadon' | 'peach' | 'guochao';
+export type ShapeKey = 'calm' | 'wind' | 'lanterns' | 'plum' | 'aura' | 'blessing';
 export type FieldMode = 0 | 1 | 2 | 3;
 export type BackendMode = 'auto' | 'webgl' | 'webgpu';
 
@@ -114,6 +114,15 @@ export interface AuroraApi {
   isRecording(): boolean;
   stats(): SceneStats;
   camera: { running: boolean };
+  isMobile?: boolean;
+  toggleBrush?(): void;
+  isBrushOn?(): boolean;
+  openPhotos?(): void;
+  toggleDemo?(): void;
+  isDemoOn?(): boolean;
+  share?(): void;
+  wish?(): void;
+  burstFirework?(): void;
   /** 手势控制器状态（One Euro + 迟滞 FSM），真机调参用 */
   gesture(): GestureDebugState;
 }

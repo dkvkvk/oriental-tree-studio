@@ -1,113 +1,64 @@
-<div align="center">
+# 松灯映月 · Oriental Pine Studio
 
-# 🏮 华灯宝树 · Oriental Tree Studio
+> 基于 [2766792840/christmas-tree-gesture](https://github.com/2766792840/christmas-tree-gesture) 深度重构的 **东方迎客苍松 × 实时黑水倒影** 3D 粒子交互画境。
 
-**千灯随手起，为你聚成一树华光。**
+![松灯映月主画卷](docs/oriental/hero.jpg)
 
-基于 [2766792840/christmas-tree-gesture](https://github.com/2766792840/christmas-tree-gesture) 深度改造的**中式 3D 粒子圣诞树工作台**
-26,000 颗粒子 · 七重八角飞檐宫灯树 · 6 种国风手势意象 · 5 套传统色盘 · 五声音阶编钟古韵 · WebGPU / WebGL2 双后端
+## 画境亮点
 
-![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?style=for-the-badge&logo=typescript&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite-8.4-646cff?style=for-the-badge&logo=vite&logoColor=white)
-![three.js](https://img.shields.io/badge/three.js-0.187-000000?style=for-the-badge&logo=three.js&logoColor=white)
-![WebGPU](https://img.shields.io/badge/WebGPU-ping--pong-00b3a4?style=for-the-badge&logo=webgl&logoColor=white)
-![Tests](https://img.shields.io/badge/unit-26%20passed-3fb950?style=for-the-badge&logo=vitest&logoColor=white)
-![E2E](https://img.shields.io/badge/E2E-7%20passed-2ead33?style=for-the-badge&logo=playwright&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-0969da?style=for-the-badge)
+### 1. 迎客苍松雕塑 × 26,000 粒子云松（永立不散）
+- **鎏金盘根与苍劲虬干**：20 段程序化渐变粗细古松主干、七脉盘根与迎客横枝，自定义树皮裂隙着色器在暗青铜古木纹理中嵌入流动的细锐金脉。
+- **青绿盆景云松**：14 片分层有机松云内芯配合 26,000 颗 WebGPU / WebGL2 GPU 粒子松针、飞翘金梢与附枝绯红寒梅，支持 360° 环绕观景。
+- **22 盏真正 3D 六角宫灯**：镂空菱花窗格、古铜金檐、暖红烛光与独立摇摆的朱红长流苏，随微风与波纹次第点亮。
+- **青金祥云轻纱绸带 & 镂空鎏金满月**：半透明丝绸祥云金纹飘带贴树环绕；右上松梢承托写实满月玉盘与缓慢旋转的 16 组镂空鎏金卷草月轮。
+- **实时玄墨镜面水波倒影**：基于离屏镜像相机的实时 Planar Reflection 与四点纵向水纹拉丝着色器，将 22 盏宫灯、翡翠松云与金脉盘根映成修长摇曳的水上光柱。
 
-<img src="docs/oriental/hero.jpg" alt="华灯宝树 · 朱砂鎏金默认界面" width="100%">
+### 2. 东方意境招景（手势不拆松形）
+苍松雕塑始终端立水畔，桌面端摄像头手势或底部极简画廊 Dock 用于招引六大东方意境：
 
-</div>
+| 意境 | 桌面手势 | 画面表现 |
+| --- | --- | --- |
+| **月下归宁** (`calm`) | ✊ 握拳 | 静谧明月苍松，水镜如墨 |
+| **清风拂松** (`wind`) | 🖐 五指张开 | 松冠流金松粉随风卷流，宫灯流苏轻摆，轻缓环绕观树 |
+| **天灯祈愿** (`lanterns`) | ✌ 两指比耶 | 54 盏远山孔明灯涌升夜空，22 盏宫灯依次波纹点亮 |
+| **风起落梅** (`plum`) | 🖖 三指 | 漫天绯红落梅与细雪旋舞飘过松冠并倒映黑水 |
+| **灵气金脉** (`aura`) | 🖐 四指 | 盘根金脉脉冲自水际涌向满月，青金绸带祥云加速流转 |
+| **凌空吉语** (`blessing`) | 🤘 六指沙卡 | 4,200 颗金尘在古松上方留白处凝成「平安喜乐」+ 朱砂「福」印 |
 
-## ✨ 中式化核心特性
+此外：☝ 食指 / 点击夜空燃放烟花映水 · 👌 OK 祈福许愿 · 🤏 捏合 / 滚轮缩放与抓取照片星球。
 
-- **七重八角飞檐 × 宫灯祈福树（26,000 粒子）**
-  - 每层树冠采用八角攒尖举折曲面与全 8 道翼角对称起翘造型
-  - 琉璃描金檐边与八道垂脊勾勒古建骨线，3 股游龙祥云金带盘旋而上
-  - 56 盏红金六棱宫灯悬垂于各层翘角（含金盖、烛芯、长流苏）+ 28 枚中国结挂饰
-  - 树顶托起双层仰莲摩尼宝珠与八瓣宝相花光轮，底部配绛紫檀木主柱与八角描金须弥座
-- **沉浸式东方氛围与五声配乐**
-  - 背景重构为**两侧合抱尖峻水墨远山与流云瑞霭**，随色盘实时联动
-  - 新增 **36 盏远景祈福孔明灯**（`lanterns` 图层）缓升摇曳
-  - 飘雪升级为**瑞雪落梅**，地面升级为**纤细描金八瓣莲台水纹光阵**
-  - Web Audio 合成器升级为**五声音阶《茉莉花》变奏 + 古编钟/古筝泛音**
-  - 左侧祝福卡升级为**洒金暗夜宣纸笺 + 回纹角饰 + 自适应朱砂方印**，保留完整中英双语切换与场景编辑器
+### 3. 宋韵极简 UI × 移动端无摄像头纯触控适配
+- **92%+ 画面留白**：纯玄墨鎏金美学，左上无框可编辑宋韵题跋 + 朱砂方印，底部单行超细画廊 Dock，进阶参数/画笔/照片/录制全部收纳于右侧「工坊」抽屉。
+- **移动端无摄像头原生适配**：手机/触屏访问时自动隐去手势按钮、摄像头预览窗与授权弹窗，不探测摄像头设备、不弹「无摄像头」提示，直入画境支持单指环绕、双指缩放、点按夜空放烟花。
 
-## 🌈 五套国风传统色盘
+## 意境与色盘预览
 
-<table>
-  <tr>
-    <td align="center" width="33%"><img src="docs/oriental/tree-cinnabar-clean.jpg" alt="朱砂鎏金"><br><b>朱砂鎏金 (<code>cinnabar</code>)</b><br><sub>故宫红墙金瓦 · 默认</sub></td>
-    <td align="center" width="33%"><img src="docs/oriental/theme-landscape.jpg" alt="千里江山"><br><b>千里江山 (<code>landscape</code>)</b><br><sub>北宋青绿山水松石金辉</sub></td>
-    <td align="center" width="33%"><img src="docs/oriental/theme-celadon.jpg" alt="青花月白"><br><b>青花月白 (<code>celadon</code>)</b><br><sub>汝窑天青与青花瑞雪</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/oriental/theme-peach.jpg" alt="桃夭春风"><br><b>桃夭春风 (<code>peach</code>)</b><br><sub>海棠胭脂与香槟暖金</sub></td>
-    <td align="center"><img src="docs/oriental/theme-guochao.jpg" alt="赛博国潮"><br><b>赛博国潮 (<code>guochao</code>)</b><br><sub>玄夜霓虹翡青与电光朱红</sub></td>
-    <td align="center"><img src="docs/oriental/editor-en.jpg" alt="英文模式场景编辑器"><br><b>双语编辑器 · WebGPU</b><br><sub>26.0k particles · ping-pong</sub></td>
-  </tr>
-</table>
+| 凌空吉语（平安喜乐） | 天灯祈愿 | 风起落梅 |
+| :---: | :---: | :---: |
+| ![凌空吉语](docs/oriental/fx-blessing.jpg) | ![天灯祈愿](docs/oriental/fx-lanterns.jpg) | ![风起落梅](docs/oriental/fx-plum.jpg) |
 
-## 🎨 六种国风手势意象
+| 朱砂鎏金 | 青花月白 | 桃夭春风 |
+| :---: | :---: | :---: |
+| ![朱砂鎏金](docs/oriental/theme-cinnabar.jpg) | ![青花月白](docs/oriental/theme-celadon.jpg) | ![桃夭春风](docs/oriental/theme-peach.jpg) |
 
-手势 1–6 指或键盘 `1`–`6` 一键切换，握拳聚回七重飞檐宝树：
+| 英文工坊抽屉（WebGPU 110+ fps） | 手机竖屏纯触控无摄像头模式 |
+| :---: | :---: |
+| ![英文工坊](docs/oriental/workshop-en.jpg) | ![手机端](docs/oriental/mobile-nocam.jpg) |
 
-<table>
-  <tr>
-    <td align="center" width="33%"><img src="docs/oriental/shape-knot.jpg" alt="同心结"><br><b>1 · 同心结 (<code>knot</code>)</b><br><sub>双耳同心扣 + 菱形盘长编织芯 + 双流苏</sub></td>
-    <td align="center" width="33%"><img src="docs/oriental/shape-lantern.jpg" alt="红金宫灯"><br><b>2 · 红金宫灯 (<code>lantern</code>)</b><br><sub>重檐灯冠 + 六骨灯腹 + 暖烛芯 + 长流苏</sub></td>
-    <td align="center" width="33%"><img src="docs/oriental/shape-plum.jpg" alt="傲雪寒梅"><br><b>3 · 傲雪寒梅 (<code>plum</code>)</b><br><sub>斜逸古梅枝 + 五瓣立体梅花 + 金蕊花蕾</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/oriental/shape-jade.jpg" alt="祥云玉璧"><br><b>4 · 祥云玉璧 (<code>jade</code>)</b><br><sub>双圈卷云玉璧 + 四方如意云 + 朱红绶带结</sub></td>
-    <td align="center"><img src="docs/oriental/shape-taiji.jpg" alt="太极星璇"><br><b>5 · 太极星璇 (<code>taiji</code>)</b><br><sub>阴阳 S 曲线双色星璇 + 双鱼眼 + 八卦爻环</sub></td>
-    <td align="center"><img src="docs/oriental/shape-calligraphy.jpg" alt="平安喜乐"><br><b>6 · 平安喜乐 (<code>calligraphy</code>)</b><br><sub>书法粒子阵 + 右下角朱砂「福」字方印</sub></td>
-  </tr>
-</table>
+## 本地运行与测试
 
-## 📱 移动端竖屏适配
-
-<table>
-  <tr>
-    <td width="28%"><img src="docs/oriental/mobile.jpg" alt="390x844 移动端竖屏布局" width="240"></td>
-    <td valign="top">
-
-- 390×844 竖屏下自动调整 `camera.lookAt` 视点，祝福卡与宝树莲花宝顶自然分离无遮挡
-- 顶栏、五套色盘、底部意象条与手势条横向滑动互不重叠
-- 支持触屏拖拽旋转、双指缩放、点击绽放烟花、无摄像头时指针自动接管手掌力场
-
-</td>
-  </tr>
-</table>
-
-## 🚀 快速开始
-
-```powershell
-git clone https://github.com/dkvkvk/oriental-tree-studio.git
-cd oriental-tree-studio/app
+```bash
+cd app
 npm ci
-npm run dev        # http://127.0.0.1:8782
-npm run ci         # typecheck + 26 unit tests + build
-npm run e2e        # 7 Playwright E2E tests
+npm run dev      # 本地开发预览
+npm run ci       # TypeScript 类型检查 + 26 项 Vitest 单测 + 生产构建
+npm run e2e      # Playwright 8 项端到端回归（含移动端无摄像头适配与 WebGPU）
 ```
 
-**常用 URL 参数**
+## URL 参数
 
-| 参数 | 作用 |
-| --- | --- |
-| `?theme=cinnabar\|landscape\|celadon\|peach\|guochao` | 指定国风色盘（自动兼容旧参数 `classic`/`aurora`/`ice`/`rose`/`cyber`） |
-| `?shape=knot\|lantern\|plum\|jade\|taiji\|calligraphy` | 指定国风意象（自动兼容旧参数 `heart`/`star`/`flake`/`wreath`/`galaxy`/`text`） |
-| `?field=1\|2\|3` | 排斥 / 吸引 / 涡旋力场 |
-| `?backend=fbo` / `?gpu=0` | GPU-resident FBO GPGPU / 强制回落 WebGL2 |
-| `?lang=zh\|en` | 强制中文 / 英文 |
-
-## 🧪 质量与验证
-
-- `npm run typecheck` (`tsc --noEmit`)：0 错误
-- `npm run test` (`vitest run`)：4 个测试文件 / **26 passed**（含国风预设归一化与旧键值自动迁移）
-- `npm run build` (`vite build`)：生产构建通过（产物在 `app/dist/`）
-- `npm run e2e` (`playwright test`)：**7 passed**（启动无报错、非黑屏、形态差异、国风 5 主题与孔明灯图层、WebGL2 回落、中英双语持久化、WebGPU ping-pong 后端）
-
-## 🙏 致谢与许可
-
-底层渲染架构、WebGPU ping-pong compute、WebGL2 FBO GPGPU、One Euro 手势滤波与迟滞状态机源自 [2766792840/christmas-tree-gesture](https://github.com/2766792840/christmas-tree-gesture)，遵循 [MIT License](LICENSE)。
+- `?theme=landscape|cinnabar|celadon|peach|guochao`：切换 5 套东方色盘
+- `?shape=calm|wind|lanterns|plum|aura|blessing`：直达六大意境（向下兼容旧参数）
+- `?to=名字`：自定义左上题跋落款
+- `?lang=zh|en`：中英文切换
+- `?gpu=0`：强制使用 WebGL2 路径 / `?backend=fbo`：启用 FBO 显存常驻 GPGPU

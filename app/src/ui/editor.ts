@@ -1,6 +1,6 @@
 /**
- * 完整场景编辑器：主题 / 形态 / 粒子参数 / 力场 / 照片管理 / 层级 / 预设 / 导出
- * 只通过 window.__aurora 这个语义 API 改场景，不直接碰 Three.js。
+ * 玄墨鎏金工坊抽屉：创作工具 / 色盘 / 东方意境 / 粒子调参 / 力场 / 照片 / 图层 / 预设 / 导出
+ * 仅通过 window.__aurora 语义 API 操作场景，移动端自动隐藏摄像头输入模块。
  */
 import './editor.css';
 import type { AuroraApi, ThemeKey, ShapeKey, FieldMode, TuneState } from '../types/aurora';
@@ -9,34 +9,35 @@ import { parsePreset } from '../core/presets';
 const api = (): AuroraApi => window.__aurora as AuroraApi;
 
 const THEME_LABEL: Record<ThemeKey, string> = {
-  cinnabar: '朱砂鎏金', landscape: '千里江山', celadon: '青花月白', peach: '桃夭春风', guochao: '赛博国潮'
+  landscape: '千里江山', cinnabar: '朱砂鎏金', celadon: '青花月白', peach: '桃夭春风', guochao: '赛博国潮'
 };
 
 const TUNE_META: { key: keyof TuneState; label: string; min: number; max: number; step: number }[] = [
   { key: 'count', label: '粒子数量', min: 6000, max: 40000, step: 500 },
-  { key: 'speed', label: '流动速度', min: 0.2, max: 2.5, step: 0.05 },
+  { key: 'speed', label: '流动速度', min: 0.2, max: 2.4, step: 0.05 },
   { key: 'bright', label: '亮度', min: 0.4, max: 2, step: 0.05 },
   { key: 'contrast', label: '对比度', min: 0.6, max: 1.8, step: 0.02 },
   { key: 'size', label: '粒子大小', min: 0.5, max: 2, step: 0.05 },
-  { key: 'glow', label: '辉光强度', min: 0, max: 1.6, step: 0.05 },
+  { key: 'glow', label: '辉光强度', min: 0, max: 1.4, step: 0.05 },
   { key: 'photoSize', label: '照片尺寸', min: 0.5, max: 2, step: 0.05 },
   { key: 'photoOpacity', label: '照片透明度', min: 0.2, max: 1, step: 0.02 }
 ];
 
 const LAYER_META: { key: string; label: string }[] = [
-  { key: 'tree', label: '飞檐宝树' },
-  { key: 'star', label: '莲花宝顶' },
-  { key: 'halo', label: '宝相光晕' },
-  { key: 'lanterns', label: '孔明灯' },
-  { key: 'photos', label: '照片星球' },
-  { key: 'sky', label: '星空' },
+  { key: 'tree', label: '松云粒子' },
+  { key: 'wood', label: '苍松虬干' },
+  { key: 'palaceLanterns', label: '雕花宫灯' },
+  { key: 'silkRibbon', label: '青金绸带' },
+  { key: 'moon', label: '镂空满月' },
+  { key: 'skyBlessing', label: '凌空吉语' },
+  { key: 'ground', label: '镜面水影' },
+  { key: 'lanterns', label: '祈福天灯' },
   { key: 'snow', label: '瑞雪落梅' },
-  { key: 'aurora', label: '层峦远山' },
-  { key: 'nebula', label: '远山瑞霭' },
-  { key: 'ground', label: '莲台光阵' },
-  { key: 'groundDisc', label: '砚池底盘' },
+  { key: 'aurora', label: '宋画远山' },
+  { key: 'sky', label: '夜空微星' },
+  { key: 'photos', label: '照片星球' },
   { key: 'ink', label: '3D 笔迹' },
-  { key: 'fireworks', label: '烟花' }
+  { key: 'fireworks', label: '夜空烟花' }
 ];
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, html?: string): HTMLElementTagNameMap[K] {
@@ -58,8 +59,8 @@ function toast(msg: string) {
   toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), 2200);
 }
 
-function section(title: string, sub?: string) {
-  const s = el('section', 'edSec');
+function section(title: string, sub?: string, extraClass?: string) {
+  const s = el('section', 'edSec' + (extraClass ? ' ' + extraClass : ''));
   s.appendChild(el('div', 'edSecHead', `<span>${title}</span>${sub ? `<em>${sub}</em>` : ''}`));
   const body = el('div', 'edSecBody');
   s.appendChild(body);
@@ -75,8 +76,8 @@ export function mountEditor() {
   root.innerHTML = `
     <header class="edHead">
       <div>
-        <h2>ORIENTAL TREE STUDIO</h2>
-        <p>华灯宝树编辑器 · V3.0</p>
+        <h2>ORIENTAL PINE STUDIO</h2>
+        <p>松灯映月工坊 · V4.0</p>
       </div>
       <button class="edClose" data-act="close" title="关闭">✕</button>
     </header>
@@ -85,7 +86,7 @@ export function mountEditor() {
       <span data-hud="fps">-- fps</span>
       <span data-hud="count">--</span>
       <span data-hud="gpu">--</span>
-      <span data-hud="src">鼠标</span>
+      <span data-hud="src">${A.isMobile ? '触控' : '鼠标'}</span>
     </footer>`;
   document.body.appendChild(root);
 
@@ -94,34 +95,19 @@ export function mountEditor() {
 
   const body = root.querySelector('.edBody') as HTMLElement;
 
-  /* ---------- 输入源 ---------- */
-  const inSec = section('输入源', 'INPUT');
-  const inRow = el('div', 'edRow edRowBtns');
-  inRow.innerHTML = `
-    <button class="edBtn" data-src="pointer">鼠标 / 触屏</button>
-    <button class="edBtn" data-src="camera">摄像头手势</button>`;
-  inSec.body.appendChild(inRow);
-  inSec.body.appendChild(el('p', 'edHint', '没有摄像头时，鼠标就是你的手：移动=手掌位置，按住左键=握紧加力，Shift+滚轮=力场强度。'));
-  const camStat = el('p', 'edHint edCamStat', '');
-  inSec.body.appendChild(camStat);
-  body.appendChild(inSec.sec);
+  /* ---------- 创作工具（收拢原顶栏次要按钮，保持主画面极简） ---------- */
+  const toolSec = section('画境工具', 'TOOLS');
+  const toolRow = el('div', 'edRow edRowBtns');
+  toolRow.innerHTML = `
+    <button class="edBtn" data-act="brush">3D 粒子画笔</button>
+    <button class="edBtn" data-act="demo">环绕演示</button>
+    <button class="edBtn" data-act="wish">祈福许愿</button>
+    <button class="edBtn" data-act="share">复制分享</button>`;
+  toolSec.body.appendChild(toolRow);
+  body.appendChild(toolSec.sec);
 
-  /* ---------- 渲染后端 ---------- */
-  const beSec = section('渲染后端', 'GPU BACKEND');
-  const beRow = el('div', 'edChips');
-  [['auto', '自动'], ['webgl', 'WebGL 着色器'], ['webgpu', 'WebGPU ping-pong']].forEach(([k, label]) => {
-    const b = el('button', 'edChip', label);
-    b.dataset.edbackend = k;
-    beRow.appendChild(b);
-  });
-  beSec.body.appendChild(beRow);
-  const beStat = el('p', 'edHint', '');
-  beSec.body.appendChild(beStat);
-  beSec.body.appendChild(el('p', 'edHint', 'WebGPU 模式：粒子位置由 compute shader 双缓冲积分，算完异步读回给 WebGL 渲染；不支持时自动回落。'));
-  body.appendChild(beSec.sec);
-
-  /* ---------- 主题 ---------- */
-  const thSec = section('主题', 'THEME');
+  /* ---------- 东方色盘 ---------- */
+  const thSec = section('东方色盘', 'PALETTE');
   const thRow = el('div', 'edChips');
   (A.themes || []).forEach((k: ThemeKey) => {
     const b = el('button', 'edChip', THEME_LABEL[k] || k);
@@ -131,8 +117,8 @@ export function mountEditor() {
   thSec.body.appendChild(thRow);
   body.appendChild(thSec.sec);
 
-  /* ---------- 形态 ---------- */
-  const shSec = section('形态', 'SHAPE');
+  /* ---------- 意境招景 ---------- */
+  const shSec = section('意境招景', 'ATMOSPHERE');
   const shRow = el('div', 'edChips');
   (A.shapes || []).forEach((k: ShapeKey) => {
     const b = el('button', 'edChip', A.shapeLabels?.[k] || k);
@@ -140,11 +126,23 @@ export function mountEditor() {
     shRow.appendChild(b);
   });
   shSec.body.appendChild(shRow);
-  shSec.body.appendChild(el('p', 'edHint', '手势 1–6 指也能切同样的国风意象；握拳回到飞檐宝树。'));
+  shSec.body.appendChild(el('p', 'edHint', '迎客苍松始终端立水畔，切换意境可招引清风、祈愿天灯、漫天落梅、盘根金脉与凌空吉语。'));
   body.appendChild(shSec.sec);
 
-  /* ---------- 粒子参数 ---------- */
-  const tnSec = section('粒子参数', 'PARTICLES');
+  /* ---------- 输入源（移动端自动隐藏，不展示摄像头入口） ---------- */
+  const inSec = section('交互输入', 'INPUT', 'edInputSec');
+  const inRow = el('div', 'edRow edRowBtns');
+  inRow.innerHTML = `
+    <button class="edBtn" data-src="pointer">鼠标交互</button>
+    <button class="edBtn" data-src="camera">摄像头手势</button>`;
+  inSec.body.appendChild(inRow);
+  inSec.body.appendChild(el('p', 'edHint', '桌面端可开摄像头用手势招景；不开摄像头时鼠标移动即可拂动松尘。'));
+  const camStat = el('p', 'edHint edCamStat', '');
+  inSec.body.appendChild(camStat);
+  body.appendChild(inSec.sec);
+
+  /* ---------- 粒子与辉光 ---------- */
+  const tnSec = section('粒子与辉光', 'PARTICLES');
   const sliders: Record<string, HTMLInputElement> = {};
   TUNE_META.forEach(m => {
     const row = el('div', 'edSlider');
@@ -155,9 +153,6 @@ export function mountEditor() {
     rng.dataset.tune = m.key;
     const out = el('span', 'edVal', '');
     out.dataset.out = m.key;
-    if (m.key === 'count') {
-      out.dataset.out = 'count';
-    }
     row.appendChild(rng); row.appendChild(out);
     sliders[m.key] = rng;
     tnSec.body.appendChild(row);
@@ -168,7 +163,7 @@ export function mountEditor() {
   body.appendChild(tnSec.sec);
 
   /* ---------- 力场 ---------- */
-  const fdSec = section('力场', 'FORCE FIELD');
+  const fdSec = section('松风力场', 'FORCE FIELD');
   const fdRow = el('div', 'edChips');
   ['关', '排斥', '吸引', '涡旋'].forEach((label, i) => {
     const b = el('button', 'edChip', label);
@@ -186,26 +181,23 @@ export function mountEditor() {
   const fdBtns = el('div', 'edRow edRowBtns');
   fdBtns.innerHTML = `<button class="edBtn" data-act="pulse">脉冲冲击波</button><button class="edBtn" data-act="fieldSim">演示动效</button>`;
   fdSec.body.appendChild(fdBtns);
-  fdSec.body.appendChild(el('p', 'edHint', '排斥=粒子逃离掌心；吸引=涌成发光球壳；涡旋=绕手掌旋转。'));
   body.appendChild(fdSec.sec);
 
-  /* ---------- 照片管理 ---------- */
+  /* ---------- 照片星球 ---------- */
   const phSec = section('照片星球', 'MEMORY ORBS');
   const phGrid = el('div', 'edPhotos');
   phSec.body.appendChild(phGrid);
   const phBtns = el('div', 'edRow edRowBtns');
-  phBtns.innerHTML = `<button class="edBtn" data-act="addPhoto">添加照片</button>
-    <button class="edBtn" data-act="openPhotoPanel">从相册面板添加</button>`;
+  phBtns.innerHTML = `<button class="edBtn" data-act="addPhoto">添加照片</button>`;
   phSec.body.appendChild(phBtns);
   const phInput = el('input');
   phInput.type = 'file'; phInput.accept = 'image/*'; phInput.multiple = true;
   phInput.style.display = 'none';
   phSec.body.appendChild(phInput);
-  phSec.body.appendChild(el('p', 'edHint', '每张照片是一颗记忆球：可隐藏、可删除；伸手能把它抓出来。'));
   body.appendChild(phSec.sec);
 
-  /* ---------- 层级 ---------- */
-  const lySec = section('层级可见性', 'LAYERS');
+  /* ---------- 层级可见性 ---------- */
+  const lySec = section('图层可见性', 'LAYERS');
   const lyWrap = el('div', 'edLayers');
   LAYER_META.forEach(m => {
     const lab = el('label', 'edLayer');
@@ -214,6 +206,19 @@ export function mountEditor() {
   });
   lySec.body.appendChild(lyWrap);
   body.appendChild(lySec.sec);
+
+  /* ---------- 渲染后端 ---------- */
+  const beSec = section('渲染后端', 'GPU BACKEND');
+  const beRow = el('div', 'edChips');
+  [['auto', '自动'], ['webgl', 'WebGL 着色器'], ['webgpu', 'WebGPU ping-pong']].forEach(([k, label]) => {
+    const b = el('button', 'edChip', label);
+    b.dataset.edbackend = k;
+    beRow.appendChild(b);
+  });
+  beSec.body.appendChild(beRow);
+  const beStat = el('p', 'edHint', '');
+  beSec.body.appendChild(beStat);
+  body.appendChild(beSec.sec);
 
   /* ---------- 预设 ---------- */
   const psSec = section('场景预设', 'PRESET');
@@ -229,7 +234,7 @@ export function mountEditor() {
   psInput.style.display = 'none';
   psSec.body.appendChild(psInput);
   const psCode = el('textarea', 'edJson') as HTMLTextAreaElement;
-  psCode.placeholder = '当前场景配置会显示在这里，也可以粘一份 JSON 进来点「应用」';
+  psCode.placeholder = '当前画境配置会显示在这里，也可粘入 JSON 点应用';
   psSec.body.appendChild(psCode);
   const psApply = el('div', 'edRow edRowBtns');
   psApply.innerHTML = `<button class="edBtn" data-act="applyJson">应用这段 JSON</button>`;
@@ -237,12 +242,11 @@ export function mountEditor() {
   body.appendChild(psSec.sec);
 
   /* ---------- 导出 ---------- */
-  const exSec = section('导出', 'EXPORT');
+  const exSec = section('留影与录制', 'EXPORT');
   const exBtns = el('div', 'edRow edRowBtns');
   exBtns.innerHTML = `<button class="edBtn" data-act="shot">存图 PNG</button>
     <button class="edBtn" data-act="rec">录制 8 秒 WebM</button>`;
   exSec.body.appendChild(exBtns);
-  exSec.body.appendChild(el('p', 'edHint', '录制会抓取画布实时画面，8 秒自动停止并下载。'));
   body.appendChild(exSec.sec);
 
   /* ================= 事件 ================= */
@@ -271,12 +275,12 @@ export function mountEditor() {
       return;
     }
     if (srcBtn) {
-      if (srcBtn.dataset.src === 'camera') {
+      if (srcBtn.dataset.src === 'camera' && !api().isMobile) {
         (document.getElementById('btnCam') as HTMLElement)?.click();
         setTimeout(checkCamera, 900);
       } else {
         api().pointer.on = true;
-        toast('已切到鼠标手势：移动鼠标就是手掌');
+        toast('已切到鼠标交互：移动鼠标即可拂动松尘');
       }
       return;
     }
@@ -289,13 +293,28 @@ export function mountEditor() {
     if (!act) return;
     switch (act.dataset.act) {
       case 'close': close(); break;
+      case 'brush':
+        api().toggleBrush?.();
+        syncTools();
+        if (api().isBrushOn?.()) close();
+        break;
+      case 'demo':
+        api().toggleDemo?.();
+        syncTools();
+        break;
+      case 'wish':
+        api().wish?.();
+        break;
+      case 'share':
+        api().share?.();
+        break;
       case 'pulse': api().pulse(); toast('脉冲冲击波'); break;
       case 'fieldSim':
         fieldSim = !fieldSim;
         api().setFieldSim(fieldSim ? 1 : 0);
         if (fieldSim && api().field.mode === 0) api().setField(2, api().field.power);
         act.classList.toggle('on', fieldSim);
-        toast(fieldSim ? '演示动效：虚拟手掌绕着树推粒子' : '演示动效已关');
+        toast(fieldSim ? '演示动效：虚拟掌风拂过松冠' : '演示动效已关');
         syncChips();
         break;
       case 'resetTune': {
@@ -308,14 +327,13 @@ export function mountEditor() {
         break;
       }
       case 'addPhoto': phInput.click(); break;
-      case 'openPhotoPanel': (document.getElementById('btnPhotos') as HTMLElement)?.click(); break;
       case 'savePreset': api().savePresetLocal(); break;
       case 'loadPreset': api().loadPresetLocal(); syncAll(); break;
       case 'exportPreset': {
         const json = JSON.stringify(api().preset(), null, 2);
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-        a.download = 'oriental-tree-scene.json';
+        a.download = 'oriental-pine-scene.json';
         a.click();
         psCode.value = json;
         toast('配置已导出');
@@ -338,7 +356,7 @@ export function mountEditor() {
   phInput.addEventListener('change', async () => {
     const files = Array.from(phInput.files || []);
     for (const f of files) {
-      try { await api().addPhotoFile(f); } catch (e) { toast('这张图读不出来'); }
+      try { await api().addPhotoFile(f); } catch { toast('这张图读不出来'); }
     }
     phInput.value = '';
     renderPhotos();
@@ -355,7 +373,7 @@ export function mountEditor() {
       api().applyPreset(p);
       syncAll();
       toast('已导入场景配置');
-    } catch (e) { toast('文件解析失败'); }
+    } catch { toast('文件解析失败'); }
     psInput.value = '';
   });
 
@@ -370,6 +388,8 @@ export function mountEditor() {
     if (key === 'count') {
       clearTimeout((t as any)._rt);
       (t as any)._rt = setTimeout(() => api().rebuild(Math.round(v)), 260);
+    } else if (key === 'glow') {
+      api().syncTune();
     }
   }));
 
@@ -387,17 +407,22 @@ export function mountEditor() {
     if (obj) obj.visible = t.checked;
   });
 
-  /* 阻止编辑器内的指针事件穿透到画布手势 */
   ['pointerdown', 'pointermove', 'wheel', 'touchstart'].forEach(ev =>
     root.addEventListener(ev, (e) => e.stopPropagation(), { passive: true })
   );
 
   /* ================= 同步 ================= */
+  function syncTools() {
+    root.querySelector('[data-act="brush"]')?.classList.toggle('on', !!api().isBrushOn?.());
+    root.querySelector('[data-act="demo"]')?.classList.toggle('on', !!api().isDemoOn?.());
+  }
+
   function syncChips() {
     const curTheme = api().theme;
     root.querySelectorAll('[data-edtheme]').forEach((b: any) => b.classList.toggle('on', b.dataset.edtheme === curTheme));
     root.querySelectorAll('[data-edshape]').forEach((b: any) => b.classList.toggle('on', b.dataset.edshape === api().shape));
     root.querySelectorAll('[data-edfield]').forEach((b: any) => b.classList.toggle('on', Number(b.dataset.edfield) === api().field.mode));
+    syncTools();
   }
 
   function syncSliders() {
@@ -428,7 +453,7 @@ export function mountEditor() {
     lastPhotoSig = sig;
     phGrid.innerHTML = '';
     if (!list.length) {
-      phGrid.appendChild(el('p', 'edHint', '还没有照片。加几张，它们会绕着树浮成星球。'));
+      phGrid.appendChild(el('p', 'edHint', '还没有照片。添加几张后将绕苍松浮作记忆星球。'));
       return;
     }
     list.forEach((sp, i) => {
@@ -446,13 +471,17 @@ export function mountEditor() {
   }
 
   function checkCamera() {
+    const hudSrc = root.querySelector('[data-hud="src"]') as HTMLElement;
+    if (api().isMobile) {
+      if (hudSrc) hudSrc.textContent = '触控';
+      return;
+    }
     const cam = api().camera;
     const on = !!(cam && cam.running);
-    if (on) api().pointer.on = false;
-    else api().pointer.on = true;
-    camStat.textContent = on ? '摄像头已开启 · 手势控制中' : '未开摄像头 · 鼠标当手（自动生效）';
+    api().pointer.on = !on;
+    camStat.textContent = on ? '摄像头已开启 · 手势招景中' : '未开摄像头 · 鼠标拂松自动生效';
     root.querySelectorAll('[data-src]').forEach((b: any) => b.classList.toggle('on', (b.dataset.src === 'camera') === on));
-    (root.querySelector('[data-hud="src"]') as HTMLElement).textContent = on ? '手势' : '鼠标';
+    if (hudSrc) hudSrc.textContent = on ? '手势' : '鼠标';
   }
 
   function syncBackend() {
@@ -460,7 +489,7 @@ export function mountEditor() {
     root.querySelectorAll('[data-edbackend]').forEach((x: any) => x.classList.toggle('on', x.dataset.edbackend === b.mode));
     beStat.textContent = b.active
       ? '运行中 · WebGPU ping-pong compute'
-      : (b.ready ? '已就绪但当前走 WebGL 着色器路径' : (b.error ? '不可用：' + b.error : '未初始化（桌面端自动尝试）'));
+      : (b.ready ? '当前运行 WebGL 着色器路径' : (b.error ? '不可用：' + b.error : '未初始化（桌面端自动探测）'));
   }
 
   function syncAll() {
@@ -478,7 +507,6 @@ export function mountEditor() {
   }
   function toggle() { root.classList.contains('show') ? close() : open(); }
 
-  // 拦截顶栏「工作室」按钮，改开新编辑器
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('#btnStudio')) {
@@ -489,7 +517,10 @@ export function mountEditor() {
   }, true);
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'e' || e.key === 'E') { if (!e.target || (e.target as HTMLElement).tagName !== 'INPUT') toggle(); }
+    if (e.key === 'e' || e.key === 'E') {
+      const tg = e.target as HTMLElement | null;
+      if (!tg || (tg.tagName !== 'INPUT' && tg.tagName !== 'TEXTAREA' && !tg.isContentEditable)) toggle();
+    }
     if (e.key === 'Escape') close();
   });
 

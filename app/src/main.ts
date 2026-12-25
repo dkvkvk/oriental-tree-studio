@@ -20,25 +20,24 @@ function whenReady(cb: () => void): void {
   }, 60);
 }
 
-function hint(text: string): void {
-  const el = document.createElement('div');
-  el.textContent = text;
-  el.style.cssText = 'position:fixed;left:50%;bottom:104px;transform:translateX(-50%);z-index:32;' +
-    'padding:8px 14px;border-radius:999px;background:rgba(8,14,28,.82);border:1px solid rgba(255,214,150,.3);' +
-    'color:#ffe3b8;font-size:11px;letter-spacing:.02em;pointer-events:none;';
-  document.body.appendChild(el);
-  window.setTimeout(() => el.remove(), 5200);
-}
-
 async function probeCamera(): Promise<void> {
   const A = api();
+  const isMobile = !!A.isMobile ||
+    matchMedia('(hover:none) and (pointer:coarse)').matches ||
+    /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+  // 手机 / 触屏端完全不探测摄像头，也不弹任何“无摄像头”提示
+  if (isMobile) {
+    A.pointer.on = false;
+    return;
+  }
+
   const md = navigator.mediaDevices;
   if (!md || !md.enumerateDevices) { A.pointer.on = true; return; }
   try {
     const list = await md.enumerateDevices();
     const hasCam = list.some(d => d.kind === 'videoinput');
     A.pointer.on = !hasCam;
-    if (!hasCam) hint('没检测到摄像头 · 已切换「鼠标当手」：移动鼠标推粒子，按住加力');
   } catch {
     A.pointer.on = true;
   }

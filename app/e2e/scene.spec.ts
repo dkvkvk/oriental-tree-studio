@@ -1,12 +1,12 @@
 /**
- * E2E 视觉回归（Playwright）
- *
- * 不追求像素级基线：WebGPU / WebGL / SwiftShader 在不同机器上像素必然不同，
- * 强锁基线只会制造红叉。这里换成三条跨机器稳定的断言：
- *   1. 场景不是黑屏（亮度方差 + 亮像素占比）
- *   2. 换形态后画面确实变了（像素差异比例）
- *   3. 后端自检、无控制台报错、无 WebGPU map 警告
- * 另加三条功能回归：WebGL 回落、语言切换与持久化、WebGPU 可用性探测（不可用则 skip）。
+ * E2E 视觉与功能回归（Playwright）
+ * 验证：
+ *   1. 迎客苍松 V2 雕塑与 26k 粒子正常就绪、零报错
+ *   2. 画面非黑屏（含实时镜面水波倒影与 22 盏宫灯）
+ *   3. 意境招景切换（calm → blessing 凌空吉语 / plum 落梅）产生清晰视觉变化
+ *   4. 5 套东方色盘（默认 landscape 千里江山）与新 3D 图层齐全
+ *   5. ?gpu=0 回落 WebGL2、双语 EN/中文切换持久化、WebGPU ping-pong 可用性
+ *   6. 手机端无摄像头适配：隐藏手势按钮/摄像头窗/启幕授权卡，纯触控流畅直入画境
  */
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { PNG } from 'pngjs';
@@ -34,7 +34,6 @@ function lumaStats(b: Bitmap) {
   return { mean, std: Math.sqrt(Math.max(0, sumSq / n - mean * mean)), brightRatio: bright / n };
 }
 
-/** 两帧之间「明显不同」的像素占比 */
 function diffRatio(a: Bitmap, b: Bitmap): number {
   const n = Math.min(a.w * a.h, b.w * b.h);
   let changed = 0;
@@ -62,7 +61,6 @@ async function waitReady(page: Page) {
   }, undefined, { timeout: 30_000 });
 }
 
-/** intro 的「鼠标当手」按钮出现才点，等遮罩真的让开再继续 */
 async function dismissIntro(page: Page) {
   await page.evaluate(() => {
     const b = document.getElementById('btnStartMouse') as HTMLButtonElement | null;
@@ -72,11 +70,11 @@ async function dismissIntro(page: Page) {
     const i = document.getElementById('intro');
     if (!i) return true;
     const s = getComputedStyle(i);
-    return s.pointerEvents === 'none' || Number(s.opacity) < 0.15;
+    return s.display === 'none' || s.pointerEvents === 'none' || Number(s.opacity) < 0.15;
   }, undefined, { timeout: 15_000 });
 }
 
-test.describe('oriental tree studio', () => {
+test.describe('oriental pine studio', () => {
   test('启动后后端就绪、粒子数正确、无报错', async ({ page }, info) => {
     const errors: string[] = [];
     const warnings: string[] = [];
@@ -98,7 +96,6 @@ test.describe('oriental tree studio', () => {
     await shot(page, info, 'boot');
 
     expect(errors, `console errors:\n${errors.join('\n')}`).toHaveLength(0);
-    // 回读节流修好后，WebGPU 不应再刷 "used in submit while mapped"
     expect(
       warnings.filter((w) => /used in submit while mapped/i.test(w)),
       'webgpu map warnings'
@@ -106,48 +103,66 @@ test.describe('oriental tree studio', () => {
   });
 
   test('画面不是黑屏', async ({ page }, info) => {
-    await page.goto('/?debug=1&field=2');
+    await page.goto('/?debug=1&field=0');
     await waitReady(page);
     await dismissIntro(page);
     await page.waitForTimeout(1200);
 
     const b = await shot(page, info, 'frame-idle');
     const s = lumaStats(b);
-    // 深色背景 + 星尘：均值偏低但必须有亮像素分布
-    expect(s.std, 'luminance stddev').toBeGreaterThan(6);
-    expect(s.brightRatio, 'ratio of bright pixels').toBeGreaterThan(0.003);
+    expect(s.std, 'luminance stddev').toBeGreaterThan(8);
+    expect(s.brightRatio, 'ratio of bright pixels').toBeGreaterThan(0.015);
   });
 
-  test('切换形态后画面明显变化', async ({ page }, info) => {
-    await page.goto('/?debug=1&shape=knot&field=0');
+  test('切换意境后画面明显变化（苍松永立、凌空吉语浮现）', async ({ page }, info) => {
+    await page.goto('/?debug=1&shape=calm&field=0');
     await waitReady(page);
     await dismissIntro(page);
-    await page.waitForTimeout(1500);
-    const a = await shot(page, info, 'shape-knot');
+    await page.waitForTimeout(1200);
+    const a = await shot(page, info, 'effect-calm');
 
-    await page.evaluate(() => (window as any).__aurora.setShape('lantern'));
+    await page.evaluate(() => (window as any).__aurora.setShape('blessing'));
     await page.waitForTimeout(1800);
-    const b = await shot(page, info, 'shape-lantern');
+    const b = await shot(page, info, 'effect-blessing');
 
     expect(diffRatio(a, b), 'changed pixel ratio').toBeGreaterThan(0.02);
   });
 
-  test('国风主题与孔明灯图层可用', async ({ page }) => {
+  test('东方色盘与 3D 苍松/宫灯/绸带/满月/镜水图层齐全', async ({ page }) => {
     await page.goto('/?debug=1&field=0');
     await waitReady(page);
     await dismissIntro(page);
 
     const check = await page.evaluate(() => {
       const a = (window as any).__aurora;
-      const hasLanterns = !!a.layers().lanterns;
+      const L = a.layers();
+      const defaultTheme = a.theme;
       const themes = a.themes;
-      a.setTheme('landscape');
-      const curTheme = a.theme;
-      return { hasLanterns, themes, curTheme };
+      a.setTheme('cinnabar');
+      const nextTheme = a.theme;
+      return {
+        defaultTheme,
+        themes,
+        nextTheme,
+        hasWood: !!L.wood,
+        hasPalaceLanterns: !!L.palaceLanterns,
+        hasSilkRibbon: !!L.silkRibbon,
+        hasMoon: !!L.moon,
+        hasSkyBlessing: !!L.skyBlessing,
+        hasWater: !!L.ground,
+        hasLanterns: !!L.lanterns
+      };
     });
+    expect(check.defaultTheme).toBe('landscape');
+    expect(check.themes).toEqual(['landscape', 'cinnabar', 'celadon', 'peach', 'guochao']);
+    expect(check.nextTheme).toBe('cinnabar');
+    expect(check.hasWood).toBe(true);
+    expect(check.hasPalaceLanterns).toBe(true);
+    expect(check.hasSilkRibbon).toBe(true);
+    expect(check.hasMoon).toBe(true);
+    expect(check.hasSkyBlessing).toBe(true);
+    expect(check.hasWater).toBe(true);
     expect(check.hasLanterns).toBe(true);
-    expect(check.themes).toEqual(['cinnabar', 'landscape', 'celadon', 'peach', 'guochao']);
-    expect(check.curTheme).toBe('landscape');
   });
 
   test('?gpu=0 回落 WebGL2', async ({ page }) => {
@@ -156,7 +171,7 @@ test.describe('oriental tree studio', () => {
     await dismissIntro(page);
     const stats = await page.evaluate(() => (window as any).__aurora.stats());
     expect(stats.backend).toBe('webgl');
-    await expect(page.locator('#hudGpu')).toContainText(/WebGL/i);
+    expect(String(stats.gpu)).toMatch(/WebGL/i);
   });
 
   test('语言切换与持久化', async ({ page }) => {
@@ -166,19 +181,56 @@ test.describe('oriental tree studio', () => {
 
     await page.evaluate(() => (document.getElementById('btnLang') as HTMLButtonElement).click());
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page).toHaveTitle(/Oriental Tree Studio/);
-    await expect(page.locator('h1')).toContainText(/thousand lanterns rise/i);
+    await expect(page).toHaveTitle(/Oriental Pine Studio/);
+    await expect(page.locator('#wishCard .eyebrow')).toContainText(/INSCRIPTION/i);
 
     // 不带 ?lang 参数重载：应当从 localStorage 记住英文
     await page.goto('/');
     await waitReady(page);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page).toHaveTitle(/Oriental Tree Studio/);
+    await expect(page).toHaveTitle(/Oriental Pine Studio/);
 
     await dismissIntro(page);
     await page.evaluate(() => (document.getElementById('btnLang') as HTMLButtonElement).click());
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
-    await expect(page.locator('h1')).toContainText('千灯随手起');
+    await expect(page.locator('#wishCard .eyebrow')).toContainText('题跋');
+  });
+
+  test('手机端无摄像头适配：隐藏手势入口并直入画境', async ({ browser }, info) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+
+    await page.goto('/?gpu=0');
+    await waitReady(page);
+    await page.waitForTimeout(1000);
+
+    const state = await page.evaluate(() => ({
+      isMobile: (window as any).__aurora.isMobile,
+      bodyHasMobileClass: document.body.classList.contains('is-mobile'),
+      btnCamVisible: getComputedStyle(document.getElementById('btnCam')!).display !== 'none',
+      introVisible: getComputedStyle(document.getElementById('intro')!).display !== 'none',
+      camPanelVisible: getComputedStyle(document.getElementById('camPanel')!).display !== 'none',
+      dockVisible: getComputedStyle(document.getElementById('dockBar')!).display !== 'none'
+    }));
+
+    expect(state.isMobile).toBe(true);
+    expect(state.bodyHasMobileClass).toBe(true);
+    expect(state.btnCamVisible).toBe(false);
+    expect(state.introVisible).toBe(false);
+    expect(state.camPanelVisible).toBe(false);
+    expect(state.dockVisible).toBe(true);
+    expect(errors).toHaveLength(0);
+
+    const b = await shot(page, info, 'mobile-nocam');
+    expect(lumaStats(b).std).toBeGreaterThan(6);
+    await context.close();
   });
 
   test('WebGPU 可用时走 ping-pong 后端', async ({ page }) => {
