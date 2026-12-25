@@ -183,12 +183,14 @@ export function mountEditor() {
   fdSec.body.appendChild(fdBtns);
   body.appendChild(fdSec.sec);
 
-  /* ---------- 照片星球 ---------- */
-  const phSec = section('照片星球', 'MEMORY ORBS');
+  /* ---------- 照片挂件 ---------- */
+  const phSec = section('3D 照片挂树', '3D PHOTO ORNAMENTS');
   const phGrid = el('div', 'edPhotos');
   phSec.body.appendChild(phGrid);
   const phBtns = el('div', 'edRow edRowBtns');
-  phBtns.innerHTML = `<button class="edBtn" data-act="addPhoto">添加照片</button>`;
+  phBtns.innerHTML = `<button class="edBtn" data-act="addPhoto">上传照片</button>
+    <button class="edBtn" data-act="demoPhoto">示例挂件</button>
+    <button class="edBtn" data-act="openPhotoStudio">3D 挂饰设置</button>`;
   phSec.body.appendChild(phBtns);
   const phInput = el('input');
   phInput.type = 'file'; phInput.accept = 'image/*'; phInput.multiple = true;
@@ -327,6 +329,15 @@ export function mountEditor() {
         break;
       }
       case 'addPhoto': phInput.click(); break;
+      case 'demoPhoto':
+        await api().photoOrnaments?.addDemo();
+        renderPhotos();
+        toast('已载入 3 种国风示例挂件');
+        break;
+      case 'openPhotoStudio':
+        api().photoOrnaments?.openPanel(true);
+        close();
+        break;
       case 'savePreset': api().savePresetLocal(); break;
       case 'loadPreset': api().loadPresetLocal(); syncAll(); break;
       case 'exportPreset': {

@@ -2,6 +2,9 @@
  * 引擎对外的语义 API 契约。
  * 编辑器 / 鼠标输入 / 测试都只依赖这里的类型，不直接摸 Three.js 内部。
  */
+import type { Photo3DStyle, PhotoOrnamentsConfig, PhotoVarietyInfo } from '../scene/photoOrnaments';
+export type { Photo3DStyle, PhotoOrnamentsConfig, PhotoVarietyInfo };
+
 export type ThemeKey = 'landscape' | 'cinnabar' | 'celadon' | 'peach' | 'guochao';
 export type ShapeKey = 'calm' | 'wind' | 'lanterns' | 'plum' | 'aura' | 'blessing';
 export type FieldMode = 0 | 1 | 2 | 3;
@@ -100,10 +103,22 @@ export interface AuroraApi {
   pointer: PointerState;
   backend(): BackendState;
   setBackend(k: BackendMode | string): void;
+  // 照片与 3D 挂饰系统
   photos(): PhotoSprite[];
   addPhotoFile(file: File): Promise<boolean>;
   removePhotoAt(i: number): void;
   togglePhotoAt(i: number): void;
+  photoOrnaments?: {
+    config: PhotoOrnamentsConfig;
+    setConfig(patch: Partial<PhotoOrnamentsConfig>): void;
+    varieties(): PhotoVarietyInfo[];
+    instanceCount(): number;
+    addDemo(): Promise<void>;
+    clearAll(): void;
+    setPalaceLanternsVisible(on: boolean): void;
+    isPalaceLanternsVisible(): boolean;
+    openPanel(on?: boolean): void;
+  };
   layers(): Record<string, LayerObject | undefined>;
   preset(): PresetV2;
   applyPreset(p: Partial<PresetV2> | null): boolean;

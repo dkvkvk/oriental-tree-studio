@@ -164,27 +164,60 @@ body[data-lang="en"] .shchip{font-size:10.5px;letter-spacing:.05em;padding:5px 8
 .bdepth #depthVal{font-size:9.5px;color:var(--gold);font-variant-numeric:tabular-nums}
 .bdepth .btool{width:20px;height:17px;padding:0;font-size:9px}
 
-#photoPanel{position:fixed;left:24px;bottom:82px;z-index:24;width:214px;padding:12px;border-radius:3px;
-  background:rgba(7,9,10,.86);border:1px solid var(--gold-line);backdrop-filter:blur(14px);
-  opacity:0;pointer-events:none;transform:translateY(10px);transition:opacity .35s ease,transform .35s ease}
+#photoPanel{position:fixed;left:24px;bottom:76px;z-index:26;width:300px;max-height:min(70vh,560px);
+  overflow-y:auto;padding:14px 15px 13px;border-radius:3px;scrollbar-width:thin;
+  scrollbar-color:rgba(229,193,120,.32) transparent;
+  background:rgba(7,9,10,.92);border:1px solid rgba(229,193,120,.26);
+  box-shadow:0 22px 60px rgba(0,0,0,.78);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  opacity:0;pointer-events:none;transform:translateY(12px);transition:opacity .32s ease,transform .32s ease}
 #photoPanel.show{opacity:1;pointer-events:auto;transform:none}
-.ppHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
-.ppHead b{font-family:Cinzel,serif;font-size:9px;letter-spacing:.2em;color:var(--muted);font-weight:600}
-.ppHead b span{color:var(--gold)}
-.ppAdd{width:22px;height:22px;padding:0;border-radius:2px;border:1px solid var(--gold-line);
-  background:rgba(16,18,20,.7);color:var(--gold);font-size:13px;line-height:1;cursor:pointer}
-.ppAdd:hover{border-color:var(--gold-line-hi);color:#fff}
-.ppGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+#photoPanel::-webkit-scrollbar{width:4px}
+#photoPanel::-webkit-scrollbar-thumb{background:rgba(229,193,120,.3);border-radius:2px}
+.ppHead{display:flex;align-items:center;justify-content:space-between;padding-bottom:9px;
+  border-bottom:1px solid rgba(229,193,120,.14)}
+.ppHead b{font-size:12px;letter-spacing:.14em;color:#f5daa0;font-weight:600}
+.ppHead b span{font-family:Cinzel,serif;font-size:10px;color:var(--muted);margin-left:6px;font-weight:400}
+.ppClose{width:22px;height:22px;border-radius:2px;border:1px solid var(--gold-line);
+  background:rgba(255,255,255,.03);color:var(--muted);font-size:11px;cursor:pointer;line-height:1}
+.ppClose:hover{color:#fff;border-color:var(--gold-line-hi)}
+.ppActs{display:flex;gap:6px;margin-top:10px}
+.ppBtn{flex:1 1 auto;padding:6px 8px;border-radius:2px;border:1px solid var(--gold-line);
+  background:rgba(255,245,224,.04);color:#e8d9be;font-family:inherit;font-size:11px;letter-spacing:.06em;
+  cursor:pointer;white-space:nowrap;transition:.2s}
+.ppBtn:hover{border-color:var(--gold-line-hi);color:#fff8ea;background:rgba(229,193,120,.1)}
+.ppBtn.primary{background:linear-gradient(135deg,#f3d79b,#d8aa54);color:#1b1206;border-color:transparent;font-weight:600}
+.ppBtn.primary:hover{filter:brightness(1.06)}
+.ppBtn.on{background:rgba(229,193,120,.18);border-color:var(--gold-line-hi);color:#f7dfb0}
+.ppSummary{margin-top:8px;font-size:10px;line-height:1.55;color:#a8967a;letter-spacing:.03em}
+.ppGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
 .ppItem{position:relative;aspect-ratio:1;border-radius:2px;overflow:hidden;cursor:pointer;
-  border:1px solid rgba(229,193,120,.2);background:#080a0b}
-.ppItem img{width:100%;height:100%;object-fit:cover;display:block;opacity:.9;transition:.25s}
+  border:1px solid rgba(229,193,120,.24);background:#080a0b}
+.ppItem img{width:100%;height:100%;object-fit:cover;display:block;opacity:.92;transition:.25s}
 .ppItem:hover img{opacity:1;transform:scale(1.08)}
-.ppDel,.ppHide{position:absolute;top:1px;width:15px;height:15px;padding:0;border:none;border-radius:2px;
-  background:rgba(5,7,8,.86);font-size:9.5px;line-height:1;cursor:pointer;opacity:0;transition:.2s}
-.ppDel{right:1px;color:#ff948a}.ppHide{left:1px;color:var(--gold)}
-.ppItem:hover .ppDel,.ppItem:hover .ppHide,.ppItem.off .ppHide{opacity:1}
-.ppItem.off img{opacity:.32;filter:grayscale(.75)}
-.ppTip{margin-top:8px;font-size:9.5px;line-height:1.6;color:var(--muted)}
+.ppIdx{position:absolute;left:3px;bottom:3px;padding:1px 4px;border-radius:2px;
+  background:rgba(5,7,8,.78);color:#f5daa0;font-size:8.5px;font-family:Cinzel,serif}
+.ppDel,.ppHide{position:absolute;top:2px;width:16px;height:16px;padding:0;border:none;border-radius:2px;
+  background:rgba(5,7,8,.86);font-size:9.5px;line-height:1;cursor:pointer;opacity:.85;transition:.2s}
+.ppDel{right:2px;color:#ff948a}.ppHide{left:2px;color:var(--gold)}
+.ppItem:hover .ppDel,.ppItem:hover .ppHide{opacity:1}
+.ppItem.off img{opacity:.3;filter:grayscale(.75)}
+.ppSec{margin-top:11px;padding-top:10px;border-top:1px solid rgba(229,193,120,.10)}
+.ppSecLabel{display:flex;justify-content:space-between;align-items:baseline;font-size:10.5px;
+  color:#c8b89e;letter-spacing:.08em;margin-bottom:6px}
+.ppSecLabel em{font-style:normal;font-size:10px;color:#f0cf88;font-variant-numeric:tabular-nums}
+.ppChips{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.ppChips.five{grid-template-columns:repeat(5,1fr)}
+.ppChips.three{grid-template-columns:repeat(3,1fr)}
+.ppChip{padding:5px 4px;border-radius:2px;border:1px solid rgba(229,193,120,.18);
+  background:rgba(255,245,224,.03);color:#d8c8ae;font-family:inherit;font-size:10px;
+  letter-spacing:.04em;cursor:pointer;text-align:center;white-space:nowrap;transition:.2s}
+.ppChip:hover{border-color:var(--gold-line-hi);color:#fff8ea}
+.ppChip.on{background:linear-gradient(135deg,#f3d79b,#d8aa54);color:#1b1206;border-color:transparent;font-weight:600}
+.ppRange{-webkit-appearance:none;appearance:none;width:100%;height:2px;margin:7px 0 2px;
+  border-radius:2px;background:linear-gradient(90deg,#e5c178,rgba(46,196,166,.55));outline:none;cursor:pointer}
+.ppRange::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;
+  background:#fff4dc;border:1px solid rgba(229,193,120,.9);box-shadow:0 0 8px rgba(229,193,120,.55);cursor:pointer}
+.ppRange::-moz-range-thumb{width:11px;height:11px;border-radius:50%;border:none;background:#f3d79b}
 
 #camPanel{position:fixed;right:26px;bottom:80px;z-index:23;width:214px;border-radius:3px;overflow:hidden;
   background:#050607;border:1px solid var(--gold-line);box-shadow:0 18px 46px rgba(0,0,0,.72);
@@ -276,12 +309,12 @@ body.clean #exitClean{opacity:.72;pointer-events:auto}
 body.clean #exitClean:hover{opacity:1;color:var(--gold-bright);border-color:var(--gold-line-hi)}
 
 @media (max-width:760px){
-  .topbar{padding:12px 14px;gap:8px}
-  .brand{font-size:11px;letter-spacing:.2em;gap:7px}
+  .topbar{padding:11px 12px;gap:6px}
+  .brand{font-size:10.5px;letter-spacing:.14em;gap:6px}
   .brand em{display:none}
-  .actions{gap:5px}
-  .btn{padding:5px 8px;font-size:10.5px;letter-spacing:.08em}
-  .btn.lang{padding:5px 7px;font-size:9.5px}
+  .actions{gap:4px}
+  .btn{padding:5px 6.5px;font-size:10px;letter-spacing:.04em}
+  .btn.lang{padding:5px 6px;font-size:9.5px}
 
   .wish{left:14px;top:56px;max-width:64vw;padding:1px 0 1px 11px}
   .wish .eyebrow{font-size:8.5px;letter-spacing:.28em}
@@ -300,7 +333,7 @@ body.clean #exitClean:hover{opacity:1;color:var(--gold-bright);border-color:var(
   .fireBtn{font-size:10px;padding:4px 6px;letter-spacing:.04em}
 
   .brushbar{right:10px;top:110px;padding:8px 6px;gap:6px}
-  #photoPanel{left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);width:auto}
+  #photoPanel{left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 56px);width:auto;max-height:58vh;padding:12px 12px 11px}
   #toast{bottom:calc(env(safe-area-inset-bottom,0px) + 66px);max-width:90vw;white-space:normal;text-align:center;font-size:11px}
 }
 @media (prefers-reduced-motion:reduce){
@@ -318,6 +351,7 @@ body.clean #exitClean:hover{opacity:1;color:var(--gold-bright);border-color:var(
   <div class="brand"><i></i><span>松灯映月</span><em>Oriental Pine</em></div>
   <nav class="actions">
     <button class="btn" id="btnCam" title="开启摄像头手势互动"><span class="led"></span><span class="lbl">手势</span></button>
+    <button class="btn" id="btnPhoto" title="上传照片 3D 立体化挂满苍松"><span class="lbl">挂照</span></button>
     <button class="btn" id="btnMusic" title="五声古韵"><span class="led"></span><span class="lbl">古韵</span></button>
     <button class="btn" id="btnClean" title="净屏观赏">净屏</button>
     <button class="btn" id="btnShot" title="保存当前画卷">留影</button>
@@ -376,9 +410,54 @@ body.clean #exitClean:hover{opacity:1;color:var(--gold-bright);border-color:var(
 </div>
 
 <div id="photoPanel">
-  <div class="ppHead"><b>PHOTOS <span id="ppCount">0</span>/10</b><button class="ppAdd" id="ppAdd" title="添加照片">＋</button></div>
+  <div class="ppHead">
+    <b>3D 照片挂树 <span id="ppCount">0/12</span></b>
+    <button class="ppClose" id="ppClose" title="收起">✕</button>
+  </div>
+  <div class="ppActs">
+    <button class="ppBtn primary" id="ppAdd" title="上传一张或多张照片">＋ 上传照片</button>
+    <button class="ppBtn" id="ppDemo" title="一键载入 3 种国风示例挂件">示例挂件</button>
+    <button class="ppBtn" id="ppClear" style="flex:0 0 auto" title="清空所有挂件">清空</button>
+  </div>
+  <div class="ppSummary" id="ppSummary">上传 1~12 张照片，或点「示例挂件」一键体验 3D 浮雕挂满苍松</div>
   <div class="ppGrid" id="ppGrid"></div>
-  <div class="ppTip" id="ppTip">照片浮作记忆星云，点缩略图看大图，隐藏或删除均可随时调整。</div>
+
+  <div class="ppSec">
+    <div class="ppSecLabel"><span>3D 立体造型</span><em>4 种工艺</em></div>
+    <div class="ppChips">
+      <button class="ppChip on" data-pstyle="relief" title="真实高度图浮雕玉牌 + 古铜金框">玉牌浮雕</button>
+      <button class="ppChip" data-pstyle="crystal" title="琉璃水晶球包裹 3D 立体浮雕">琉璃晶球</button>
+      <button class="ppChip" data-pstyle="lantern" title="六角透光宫灯走马灯">走马宫灯</button>
+      <button class="ppChip" data-pstyle="hologram" title="照片像素 3D 悬浮粒子微雕">粒子微雕</button>
+    </div>
+  </div>
+
+  <div class="ppSec">
+    <div class="ppSecLabel"><span>满树挂件数量</span><em id="vPhotoCount">12 件</em></div>
+    <div class="ppChips five">
+      <button class="ppChip" data-pcount="auto" title="上传几种挂几件">按种数</button>
+      <button class="ppChip" data-pcount="8">8 件</button>
+      <button class="ppChip" data-pcount="16">16 件</button>
+      <button class="ppChip" data-pcount="24">24 件</button>
+      <button class="ppChip" data-pcount="36">36 满树</button>
+    </div>
+    <input class="ppRange" id="rngPhotoCount" type="range" min="1" max="36" step="1" value="12">
+  </div>
+
+  <div class="ppSec">
+    <div class="ppSecLabel"><span>3D 立体深度</span><em id="vPhotoDepth">1.00</em></div>
+    <input class="ppRange" id="rngPhotoDepth" type="range" min="0" max="2" step="0.05" value="1">
+    <div class="ppSecLabel" style="margin-top:7px"><span>挂件尺寸</span><em id="vPhotoScale">1.00×</em></div>
+    <input class="ppRange" id="rngPhotoScale" type="range" min="0.55" max="1.75" step="0.05" value="1">
+  </div>
+
+  <div class="ppSec">
+    <div class="ppChips three">
+      <button class="ppChip" id="ppCutout" title="自动淡去纯色背景，让主体 3D 抠出">智能去底</button>
+      <button class="ppChip on" id="ppSpin" title="挂件优雅旋转展示 3D 立体感">优雅自转</button>
+      <button class="ppChip on" id="ppLanterns" title="是否保留原有 22 盏宫灯">宫灯同辉</button>
+    </div>
+  </div>
 </div>
 
 <div id="camPanel">

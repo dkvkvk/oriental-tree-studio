@@ -233,6 +233,64 @@ test.describe('oriental pine studio', () => {
     await context.close();
   });
 
+  test('3D 照片挂树：多品种上传、4 种 3D 立体化造型与 1–36 数量调节', async ({ page }, info) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+
+    await page.goto('/?debug=1&field=0');
+    await waitReady(page);
+    await dismissIntro(page);
+    await page.waitForTimeout(800);
+    const before = await shot(page, info, 'before-photos');
+
+    // 打开 3D 挂照工坊并载入 3 种国风示例挂件
+    await page.click('#btnPhoto');
+    await expect(page.locator('#photoPanel')).toHaveClass(/show/);
+    await page.click('#ppDemo');
+    await page.waitForTimeout(700);
+
+    const state1 = await page.evaluate(() => {
+      const po = (window as any).__aurora.photoOrnaments;
+      return {
+        varieties: po.varieties().length,
+        instances: po.instanceCount(),
+        style: po.config.style
+      };
+    });
+    expect(state1.varieties).toBe(3);
+    expect(state1.instances).toBe(12);
+    expect(state1.style).toBe('relief');
+
+    // 切换数量到 24 件、开启 3D 琉璃晶球、走马宫灯与粒子微雕，验证无报错且画面明显变化
+    await page.click('[data-pcount="24"]');
+    await page.waitForTimeout(400);
+    const cnt24 = await page.evaluate(() => (window as any).__aurora.photoOrnaments.instanceCount());
+    expect(cnt24).toBe(24);
+
+    // 切到「按种数」：3 种照片只挂 3 件
+    await page.click('[data-pcount="auto"]');
+    await page.waitForTimeout(300);
+    const cntAuto = await page.evaluate(() => (window as any).__aurora.photoOrnaments.instanceCount());
+    expect(cntAuto).toBe(3);
+
+    // 切回 24 件并测全部 4 种 3D 造型 + 智能去底
+    await page.click('[data-pcount="24"]');
+    for (const st of ['crystal', 'lantern', 'hologram', 'relief'] as const) {
+      await page.click(`[data-pstyle="${st}"]`);
+      await page.waitForTimeout(300);
+      const cur = await page.evaluate(() => (window as any).__aurora.photoOrnaments.config.style);
+      expect(cur).toBe(st);
+    }
+    await page.click('#ppCutout');
+    await page.waitForTimeout(500);
+    await page.click('#ppClose');
+    await page.waitForTimeout(500);
+
+    const after = await shot(page, info, 'after-24-3d-photos');
+    expect(diffRatio(before, after), '3D photo ornaments visible diff').toBeGreaterThan(0.02);
+    expect(errors).toHaveLength(0);
+  });
+
   test('WebGPU 可用时走 ping-pong 后端', async ({ page }) => {
     await page.goto('/?debug=1');
     const hasAdapter = await page.evaluate(async () => {

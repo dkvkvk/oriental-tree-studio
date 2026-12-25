@@ -18,6 +18,7 @@ import { createMirrorWater } from '../scene/mirrorWater';
 import { createSkyCalligraphy } from '../scene/skyCalligraphy';
 import { samplePineCanopy, paintPineCanopy } from '../scene/pineCanopy';
 import { createNightSky, createPlumSnow, createSongMountains, createSkyLanterns } from '../scene/pineEnvironment';
+import { createPhotoOrnaments, MAX_PHOTO_VARIETIES, MAX_PHOTO_INSTANCES } from '../scene/photoOrnaments';
 
 const $ = (id) => document.getElementById(id);
 const onEl = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
@@ -95,6 +96,7 @@ syncPixel();
 let pineSculpture = null;
 let mirrorWater = null;
 let skyCalligraphy = null;
+let photoOrnaments = null;
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -237,6 +239,7 @@ function syncThemeUniforms() {
   }
   if (mirrorWater) mirrorWater.setTheme(c.waterTint, c.shimmerTint);
   if (skyCalligraphy) skyCalligraphy.setColors(c.bandB, c.sealRed);
+  if (photoOrnaments) photoOrnaments.setThemeGold(c.lanternGold, c.tassel);
 }
 syncThemeUniforms();
 function themeColors(name) {
@@ -738,195 +741,137 @@ class Fireworks {
 const fireworks = new Fireworks(FW_MAX);
 
 /* ============================================================
-   7. 照片
+   7. 3D 照片挂件系统（照片立体化 × 多品种轮播挂满全树 × 数量/造型/景深自由调节）
    ============================================================ */
-const PHOTO_MAX = 10;
-/* 球面均匀分布（Fibonacci 球）：照片像星云一样浮在树周围 */
-const PHOTO_SLOTS = (() => {
-  const out = [];
-  const ga = Math.PI * (3 - Math.sqrt(5));
-  for (let i = 0; i < PHOTO_MAX; i++) {
-    const yy = 1 - (i / Math.max(1, PHOTO_MAX - 1)) * 2;      // -1 … 1
-    const rr = Math.sqrt(Math.max(0, 1 - yy * yy));
-    const th = ga * i;
-    out.push({
-      x: Math.cos(th) * rr, y: yy, z: Math.sin(th) * rr,
-      r: 7.4 + (i % 3) * 0.7,           // 半径轻微参差，像云不是壳
-      s: 0.95 + (i % 4) * 0.055,
-      ph: i * 0.83
-    });
-  }
-  return out;
-})();
-const PHOTO_SPHERE = { cy: 5.4, ry: 0.64 };
-const photoGroup = new THREE.Group();
-photoGroup.renderOrder = 4;
-tree.group.add(photoGroup);
-const photos = [];
-const photoSources = [];
+const PHOTO_MAX = MAX_PHOTO_VARIETIES;
+photoOrnaments = createPhotoOrnaments(glowTex);
+photoOrnaments.setThemeGold(theme().lanternGold, theme().tassel);
+tree.group.add(photoOrnaments.group);
 
-function makePhotoTexture(img) {
-  const S = 512, cx = S / 2;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  // 1. 圆形裁切 + cover 填满
-  const disc = S * 0.5 - 6;
-  g.save();
-  g.beginPath(); g.arc(cx, cx, disc, 0, Math.PI * 2); g.clip();
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  const scale = Math.max((disc * 2) / iw, (disc * 2) / ih);
-  const dw = iw * scale, dh = ih * scale;
-  g.drawImage(img, cx - dw / 2, cx - dh / 2, dw, dh);
-  // 圆形内侧压暗，贴住粒子世界的色调
-  const vg = g.createRadialGradient(cx, cx, disc * 0.55, cx, cx, disc);
-  vg.addColorStop(0, 'rgba(6,12,22,0)');
-  vg.addColorStop(1, 'rgba(6,12,22,.34)');
-  g.fillStyle = vg;
-  g.fillRect(0, 0, S, S);
-  g.restore();
-  // 2. 边缘羽化 → 和粒子融为一体（destination-in 保留中间、透明边缘）
-  const mask = g.createRadialGradient(cx, cx, disc * 0.58, cx, cx, disc * 1.02);
-  mask.addColorStop(0, 'rgba(0,0,0,1)');
-  mask.addColorStop(0.72, 'rgba(0,0,0,.88)');
-  mask.addColorStop(0.92, 'rgba(0,0,0,.35)');
-  mask.addColorStop(1, 'rgba(0,0,0,0)');
-  g.globalCompositeOperation = 'destination-in';
-  g.fillStyle = mask;
-  g.fillRect(0, 0, S, S);
-  g.globalCompositeOperation = 'source-over';
-  // 3. 一圈暖金细边 + 外发光，像被粒子托住的记忆球
-  g.strokeStyle = 'rgba(255,226,170,.55)';
-  g.lineWidth = 2;
-  g.beginPath(); g.arc(cx, cx, disc * 0.9, 0, Math.PI * 2); g.stroke();
-  const halo = g.createRadialGradient(cx, cx, disc * 0.84, cx, cx, disc * 1.06);
-  halo.addColorStop(0, 'rgba(255,214,150,0)');
-  halo.addColorStop(0.5, 'rgba(255,214,150,.22)');
-  halo.addColorStop(1, 'rgba(255,214,150,0)');
-  g.fillStyle = halo;
-  g.fillRect(0, 0, S, S);
-  // 4. 外圈一圈小粒子：让它看起来是「由星尘托住的照片星球」
-  const dots = 52;
-  for (let i = 0; i < dots; i++) {
-    const a = (i / dots) * Math.PI * 2 + Math.random() * 0.12;
-    const rr = disc * (0.965 + Math.random() * 0.11);
-    const x = cx + Math.cos(a) * rr, y = cx + Math.sin(a) * rr;
-    const rad = 2.0 + Math.random() * 2.6;
-    const dg = g.createRadialGradient(x, y, 0, x, y, rad * 2.6);
-    dg.addColorStop(0, 'rgba(255,244,214,' + (0.5 + Math.random() * 0.4).toFixed(2) + ')');
-    dg.addColorStop(0.45, 'rgba(255,222,160,.34)');
-    dg.addColorStop(1, 'rgba(255,210,140,0)');
-    g.fillStyle = dg;
-    g.beginPath(); g.arc(x, y, rad * 2.6, 0, Math.PI * 2); g.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
+function photoVarietiesCompat() {
+  return photoOrnaments.varieties().map((v, i) => ({
+    visible: !v.hidden,
+    userData: { src: v.src, hidden: v.hidden, slot: i, name: v.name }
+  }));
 }
 
-function freeSlot() {
-  const used = new Set(photos.map(p => p.userData.slot));
-  for (let i = 0; i < PHOTO_SLOTS.length; i++) if (!used.has(i)) return i;
-  return -1;
+function updatePhotoBadge() {
+  const btn = $('btnPhoto');
+  if (!btn) return;
+  const inst = photoOrnaments.instanceCount();
+  const lbl = btn.querySelector('.lbl');
+  if (lbl) lbl.textContent = inst > 0 ? `挂照·${inst}` : '挂照';
+  btn.classList.toggle('on', inst > 0 || !!$('photoPanel')?.classList.contains('show'));
 }
 
-function slotPos(slot, out) {
-  const r = slot.r;
-  out.set(slot.x * r, PHOTO_SPHERE.cy + slot.y * r * PHOTO_SPHERE.ry, slot.z * r);
-  return out;
-}
+function syncPhotoControlsUI() {
+  const cfg = photoOrnaments.config;
+  const vars = photoOrnaments.varieties();
+  const activeVars = vars.filter(v => !v.hidden).length;
+  const instCount = photoOrnaments.instanceCount();
 
-function addPhoto(img, src) {
-  if (photos.length >= PHOTO_MAX) {
-    toast('最多 ' + PHOTO_MAX + ' 张，先删一张再添加吧', 2200);
-    return false;
-  }
-  const si = freeSlot();
-  if (si < 0) return false;
-  const slot = PHOTO_SLOTS[si];
-  const tex = makePhotoTexture(img);
-  const mat = new THREE.SpriteMaterial({
-    map: tex, transparent: true, depthWrite: false, depthTest: false,
-    color: 0xffffff, toneMapped: true, opacity: TUNE.photoOpacity
+  document.querySelectorAll('[data-pstyle]').forEach(b => {
+    b.classList.toggle('on', b.dataset.pstyle === cfg.style);
   });
-  const sp = new THREE.Sprite(mat);
-  sp.userData.slot = si;
-  sp.userData.tree = slotPos(slot, new THREE.Vector3());
-  sp.userData.size = slot.s;
-  sp.userData.src = src;
-  sp.userData.hidden = false;
-  sp.position.copy(sp.userData.tree);
-  sp.scale.set(slot.s * TUNE.photoSize, slot.s * TUNE.photoSize, 1);
-  sp.renderOrder = 4;
-  photoGroup.add(sp);
-  photos.push(sp);
-  renderPhotoPanel();
-  return true;
-}
+  document.querySelectorAll('[data-pcount]').forEach(b => {
+    const val = b.dataset.pcount;
+    const isAuto = val === 'auto';
+    b.classList.toggle('on', isAuto ? cfg.autoCount : (!cfg.autoCount && Number(val) === cfg.count));
+  });
 
-function removePhoto(sp) {
-  const i = photos.indexOf(sp);
-  if (i < 0) return;
-  photos.splice(i, 1);
-  photoGroup.remove(sp);
-  if (sp.material.map) sp.material.map.dispose();
-  sp.material.dispose();
-  const src = sp.userData.src;
-  if (typeof src === 'string' && src.startsWith('blob:')) URL.revokeObjectURL(src);
-  if (PHOTOGRAB.sp === sp) PHOTOGRAB.sp = null;
-  const j = photoSources.findIndex(p => p.sp === sp);
-  if (j >= 0) photoSources.splice(j, 1);
-  renderPhotoPanel();
-  toast('照片已移除 · 还剩 ' + photos.length + ' 张', 1600);
+  const rngCnt = $('rngPhotoCount');
+  const vCnt = $('vPhotoCount');
+  if (rngCnt) rngCnt.value = String(cfg.autoCount ? Math.max(1, activeVars) : cfg.count);
+  if (vCnt) vCnt.textContent = cfg.autoCount ? `自动(${instCount})` : `${cfg.count} 件`;
+
+  const rngDep = $('rngPhotoDepth');
+  const vDep = $('vPhotoDepth');
+  if (rngDep) rngDep.value = String(cfg.depth);
+  if (vDep) vDep.textContent = cfg.depth.toFixed(2);
+
+  const rngSc = $('rngPhotoScale');
+  const vSc = $('vPhotoScale');
+  if (rngSc) rngSc.value = String(cfg.scale);
+  if (vSc) vSc.textContent = cfg.scale.toFixed(2) + '×';
+
+  $('ppCutout')?.classList.toggle('on', cfg.cutout);
+  $('ppSpin')?.classList.toggle('on', cfg.spin);
+  const pl = scene.getObjectByName('palaceLanterns');
+  $('ppLanterns')?.classList.toggle('on', !pl || pl.visible);
+
+  const cnt = $('ppCount');
+  if (cnt) cnt.textContent = `${vars.length}/${PHOTO_MAX}`;
+  const sum = $('ppSummary');
+  if (sum) {
+    if (!vars.length) {
+      sum.textContent = '上传 1~12 张照片，或点「示例挂件」一键体验 3D 浮雕挂满苍松';
+    } else if (!activeVars) {
+      sum.textContent = `已上传 ${vars.length} 种照片（当前全部已隐藏）`;
+    } else {
+      const per = (instCount / activeVars);
+      const perStr = Number.isInteger(per) ? String(per) : per.toFixed(1);
+      sum.textContent = `已挂 ${activeVars} 种照片 · 满树共 ${instCount} 件（每种约 ${perStr} 件）`;
+    }
+  }
+  updatePhotoBadge();
 }
 
 function renderPhotoPanel() {
   const grid = $('ppGrid');
-  if (!grid) return;
-  grid.innerHTML = '';
-  photos.forEach(sp => {
-    const item = document.createElement('div');
-    item.className = 'ppItem';
-    const img = document.createElement('img');
-    img.src = sp.userData.src;
-    img.alt = '照片';
-    item.appendChild(img);
-    const del = document.createElement('button');
-    del.className = 'ppDel';
-    del.textContent = '×';
-    del.title = '删除这张';
-    del.onclick = e => { e.stopPropagation(); removePhoto(sp); };
-    item.appendChild(del);
-    const eye = document.createElement('button');
-    eye.className = 'ppHide';
-    eye.textContent = sp.userData.hidden ? '◌' : '◉';
-    eye.title = sp.userData.hidden ? '显示这张' : '隐藏这张';
-    eye.onclick = e => { e.stopPropagation(); togglePhotoHidden(sp); };
-    item.appendChild(eye);
-    if (sp.userData.hidden) item.classList.add('off');
-    item.onclick = () => { if (typeof openPhoto === 'function') openPhoto(sp.userData.src); };
-    grid.appendChild(item);
-    if (!photoSources.some(p => p.sp === sp)) photoSources.push({ sp, src: sp.userData.src });
-  });
-  const cnt = $('ppCount');
-  if (cnt) cnt.textContent = String(photos.length);
-  const tip = $('ppTip');
-  if (tip) {
-    const hid = photos.filter(p => p.userData.hidden).length;
-    tip.textContent = hid
-      ? '已隐藏 ' + hid + ' 张 · 点 ◌ 可恢复显示'
-      : '🤏 照片浮成星云球，捏合可抓住任意一颗；👁 隐藏 / × 删除 / 点缩略图看大图。';
+  if (grid) {
+    grid.innerHTML = '';
+    const list = photoOrnaments.varieties();
+    list.forEach((v, idx) => {
+      const item = document.createElement('div');
+      item.className = 'ppItem' + (v.hidden ? ' off' : '');
+      const img = document.createElement('img');
+      img.src = v.src;
+      img.alt = v.name || '照片';
+      item.appendChild(img);
+
+      const badge = document.createElement('span');
+      badge.className = 'ppIdx';
+      badge.textContent = String(idx + 1);
+      item.appendChild(badge);
+
+      const del = document.createElement('button');
+      del.className = 'ppDel';
+      del.textContent = '×';
+      del.title = '删除这种照片';
+      del.onclick = e => {
+        e.stopPropagation();
+        photoOrnaments.removeVariety(idx);
+        renderPhotoPanel();
+        toast('已移除该种照片 · 剩余 ' + photoOrnaments.varieties().length + ' 种', 1600);
+      };
+      item.appendChild(del);
+
+      const eye = document.createElement('button');
+      eye.className = 'ppHide';
+      eye.textContent = v.hidden ? '◌' : '◉';
+      eye.title = v.hidden ? '恢复上树' : '暂时隐藏';
+      eye.onclick = e => {
+        e.stopPropagation();
+        photoOrnaments.toggleVarietyHidden(idx);
+        renderPhotoPanel();
+      };
+      item.appendChild(eye);
+
+      item.onclick = () => { if (typeof openPhoto === 'function') openPhoto(v.src); };
+      grid.appendChild(item);
+    });
   }
+  syncPhotoControlsUI();
 }
 
-function togglePhotoHidden(sp) {
-  const h = !sp.userData.hidden;
-  sp.userData.hidden = h;
-  sp.visible = !h;
-  if (h && PHOTOGRAB.sp === sp) { PHOTOGRAB.sp = null; }
-  renderPhotoPanel();
-  toast(h ? '已隐藏这张 · 粒子区域更干净了' : '照片已恢复显示', 1500);
+async function addPhoto(img, src, name) {
+  if (photoOrnaments.varieties().length >= PHOTO_MAX) {
+    toast('最多上传 ' + PHOTO_MAX + ' 种照片，请先删去一种再添加', 2200);
+    return false;
+  }
+  const ok = await photoOrnaments.addPhotoImage(img, src, name);
+  if (ok) renderPhotoPanel();
+  return ok;
 }
 
 /* ============================================================
@@ -968,7 +913,7 @@ function rebuildTree(n) {
   const spreadNow = S.spread;
   const old = tree;
   old.group.remove(pineSculpture.group);
-  old.group.remove(photoGroup);
+  old.group.remove(photoOrnaments.group);
   old.group.remove(INK.points);
   scene.remove(old.group);
   old.geo.dispose();
@@ -977,7 +922,7 @@ function rebuildTree(n) {
   tree = buildTree(N);
   tree.group.name = 'treeGroup';
   scene.add(tree.group);
-  tree.group.add(photoGroup);
+  tree.group.add(photoOrnaments.group);
   tree.group.add(INK.points);
   INK.points.material.uniforms.uSpread = tree.uni.uSpread;
   INK.points.material.uniforms.uScale = tree.uni.uScale;
@@ -1927,40 +1872,23 @@ function demoInk() {
 }
 
 /* ============================================================
-   12. 照片
+   12. 3D 照片挂件更新 / 手势靠近预览 / 上传处理
    ============================================================ */
-const galleryV = new THREE.Vector3();
-const photoTmpV = new THREE.Vector3();
-function updatePhotos(t) {
-  const gal = softstep(0.16, 0.94, Math.max(S.gallery, S.spread * 0.55));
-  const ps = TUNE.photoSize, po = TUNE.photoOpacity;
-  for (let i = 0; i < photos.length; i++) {
-    const sp = photos[i];
-    if (PHOTOGRAB.sp === sp) {
-      const sc = sp.userData.size * ps * 1.32;
-      sp.scale.set(sc, sc, 1);
-      sp.material.opacity = Math.min(1, po + 0.12);
-      continue;                              // 被抓着的照片由 tickPhotoGrab 控制位置
-    }
-    const slot = PHOTO_SLOTS[sp.userData.slot] || PHOTO_SLOTS[0];
-    // 球面上的缓慢公转 + 上下呼吸，像一片悬浮的星云
-    const spin = t * 0.055 + slot.ph * 0.16;
-    const cs = Math.cos(spin), sn = Math.sin(spin);
-    const rr = slot.r * (1 + 0.06 * gal) * (1 + Math.sin(t * 0.6 + slot.ph) * 0.03);
-    photoTmpV.set(
-      (slot.x * cs - slot.z * sn) * rr,
-      PHOTO_SPHERE.cy + slot.y * rr * PHOTO_SPHERE.ry + Math.sin(t * 0.85 + slot.ph) * 0.22,
-      (slot.x * sn + slot.z * cs) * rr
-    );
-    sp.position.lerp(photoTmpV, 1 - Math.exp(-2.4 * 0.016));
-    const sc = sp.userData.size * ps * (1 + 0.07 * gal);
-    sp.scale.set(sc, sc, 1);
-    sp.material.opacity = po;
-    sp.visible = !sp.userData.hidden;
+function updatePhotos(t, dt = 0.016) {
+  if (!photoOrnaments) return;
+  if (Math.abs(photoOrnaments.config.opacity - TUNE.photoOpacity) > 0.005) {
+    photoOrnaments.setConfig({ opacity: TUNE.photoOpacity });
   }
+  if (Math.abs(photoOrnaments.config.scale - TUNE.photoSize) > 0.005) {
+    photoOrnaments.setConfig({ scale: TUNE.photoSize });
+  }
+  photoOrnaments.update(t, dt, {
+    breeze: FX.breeze,
+    opacity: S.dawn,
+    pixelHeight: U.uPixel.value
+  });
 }
 
-/* 手势抓取照片：捏合靠近任意一张即可抓住拖动，松手飞回原位 */
 const PHOTOGRAB = { sp: null, home: new THREE.Vector3(), hitD: 4.2 };
 function handTipLocal(info) {
   if (!info || !info.tip) return null;
@@ -1968,67 +1896,51 @@ function handTipLocal(info) {
   const w = screenToWorld(nx * 2 - 1, 1 - ny * 2, 0);
   return tree.group.worldToLocal(w.clone());
 }
-function resetPhotoGrab() {
-  if (!PHOTOGRAB.sp) return;
-  PHOTOGRAB.sp.position.copy(PHOTOGRAB.home);
-  PHOTOGRAB.sp = null;
-}
-function photoScreenDist(sp, tip) {
-  const v = sp.position.clone();
-  sp.parent.localToWorld(v);
-  v.project(camera);
-  const sx = (v.x + 1) * 0.5, sy = 1 - (v.y + 1) * 0.5;
-  return Math.hypot(sx - tip.x, sy - tip.y);
-}
-function tickPhotoGrab(dt) {
+function tickPhotoGrab(_dt) {
+  // 3D 挂件牢固悬于松枝，桌面端点击或手势捏合可放大端详
   const on = HANDS.running && HANDS.info;
-  const pinching = on && (HANDS.label === 'pinch' || HANDS.label === 'ok');
-  if (!PHOTOGRAB.sp) {
-    if (!pinching) return;
-    const tip = HANDS.info.tip;
-    let best = null, bestD = 0.13;
-    for (const sp of photos) {
-      if (sp.userData.hidden) continue;
-      const d = photoScreenDist(sp, tip);
-      if (d < bestD) { bestD = d; best = sp; }
-    }
-    if (best) {
-      PHOTOGRAB.sp = best;
-      PHOTOGRAB.home.copy(best.position);
-      toast('抓住一颗照片星球 · 移动手掌带着走，松手归位', 2000);
-      sfxChime(0.9);
-    }
-    return;
-  }
-  const sp = PHOTOGRAB.sp;
-  if (pinching) {
-    const p = handTipLocal(HANDS.info);
-    if (p) sp.position.lerp(p, 1 - Math.exp(-10 * dt));
-  } else {
-    sp.position.lerp(PHOTOGRAB.home, 1 - Math.exp(-6.5 * dt));
-    if (sp.position.distanceTo(PHOTOGRAB.home) < 0.05) {
-      sp.position.copy(PHOTOGRAB.home);
-      PHOTOGRAB.sp = null;
-    }
+  if (!on || HANDS.label !== 'pinch') return;
+  const objs = photoOrnaments ? photoOrnaments.getInteractiveObjects() : [];
+  if (!objs.length) return;
+  const tip = HANDS.info.tip;
+  raycaster.setFromCamera({ x: (1 - tip.x) * 2 - 1, y: (1 - tip.y) * 2 - 1 }, camera);
+  const hit = photoOrnaments.pickMesh(raycaster);
+  if (hit && performance.now() - (S.lastBurst || 0) > 1800) {
+    S.lastBurst = performance.now();
+    openPhoto(hit.src);
   }
 }
 
 function handleFiles(files) {
-  const room = PHOTO_MAX - photos.length;
+  const curLen = photoOrnaments.varieties().length;
+  const room = PHOTO_MAX - curLen;
   const list = Array.from(files).filter(f => f && f.type && f.type.startsWith('image/')).slice(0, Math.max(0, room));
-  if (!list.length) { toast(room <= 0 ? '挂位已满（最多 ' + PHOTO_MAX + ' 张），先在照片面板删掉一张' : '没有读到图片'); return; }
+  if (!list.length) {
+    toast(room <= 0 ? `最多支持 ${PHOTO_MAX} 种照片，请先删掉一种再上传` : '没有读到图片文件');
+    return;
+  }
+  let added = 0;
+  let done = 0;
   list.forEach(f => {
     const url = URL.createObjectURL(f);
     const img = new Image();
-    img.onload = () => {
-      if (addPhoto(img, url)) {
-        toast('照片已挂上树 🎄 共 ' + photos.length + ' 张');
-        S.galleryT = 0;
-      } else {
-        URL.revokeObjectURL(url);
+    img.onload = async () => {
+      const ok = await addPhoto(img, url, f.name.replace(/\.[^.]+$/, ''));
+      if (ok) added++;
+      else URL.revokeObjectURL(url);
+      done++;
+      if (done === list.length && added > 0) {
+        setPhotoPanel(true);
+        const vCnt = photoOrnaments.varieties().filter(v => !v.hidden).length;
+        const iCnt = photoOrnaments.instanceCount();
+        toast(`已 3D 化上树 · 共 ${vCnt} 种照片，满树 ${iCnt} 件立体挂饰`, 2600);
+        sfxChime();
       }
     };
-    img.onerror = () => toast('这张图片读不了');
+    img.onerror = () => {
+      done++;
+      toast('这张图片读不了');
+    };
     img.src = url;
   });
 }
@@ -2039,8 +1951,8 @@ function openPhoto(sp) {
   $('photoBig').src = src;
   $('photoModal').classList.add('show');
 }
-$('photoModal').addEventListener('click', () => {
-  $('photoModal').classList.remove('show');
+onEl('photoModal', 'click', () => {
+  $('photoModal')?.classList.remove('show');
 });
 
 /* ============================================================
@@ -2122,8 +2034,76 @@ onEl('btnCam', 'click', async () => {
   }
 });
 onEl('btnPhoto', 'click', () => {
-  setPhotoPanel(true);
-  $('photoInput')?.click();
+  const p = $('photoPanel');
+  const next = p ? !p.classList.contains('show') : true;
+  setPhotoPanel(next);
+});
+onEl('ppClose', 'click', () => setPhotoPanel(false));
+onEl('ppDemo', 'click', async () => {
+  await photoOrnaments.addDemoVarieties();
+  renderPhotoPanel();
+  sfxChime();
+  toast(`已载入 3 种国风示例图 · 满树挂饰 ${photoOrnaments.instanceCount()} 件`, 2400);
+});
+onEl('ppClear', 'click', () => {
+  photoOrnaments.clearAll();
+  renderPhotoPanel();
+  toast('已清空树上照片挂饰', 1600);
+});
+document.querySelectorAll('[data-pstyle]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const st = btn.dataset.pstyle;
+    photoOrnaments.setConfig({ style: st });
+    syncPhotoControlsUI();
+    sfxChime();
+    const names = { relief: '3D 玉牌浮雕', crystal: '3D 琉璃晶球', lantern: '3D 走马宫灯', hologram: '3D 粒子微雕' };
+    toast('3D 挂饰造型 · ' + (names[st] || st), 1600);
+  });
+});
+document.querySelectorAll('[data-pcount]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const val = btn.dataset.pcount;
+    if (val === 'auto') {
+      photoOrnaments.setConfig({ autoCount: true });
+    } else {
+      photoOrnaments.setConfig({ autoCount: false, count: Number(val) });
+    }
+    syncPhotoControlsUI();
+  });
+});
+onEl('rngPhotoCount', 'input', e => {
+  const n = Number(e.target.value);
+  photoOrnaments.setConfig({ autoCount: false, count: n });
+  syncPhotoControlsUI();
+});
+onEl('rngPhotoDepth', 'input', e => {
+  const d = Number(e.target.value);
+  photoOrnaments.setConfig({ depth: d });
+  syncPhotoControlsUI();
+});
+onEl('rngPhotoScale', 'input', e => {
+  const sc = Number(e.target.value);
+  TUNE.photoSize = sc;
+  photoOrnaments.setConfig({ scale: sc });
+  syncPhotoControlsUI();
+});
+onEl('ppCutout', 'click', () => {
+  const next = !photoOrnaments.config.cutout;
+  photoOrnaments.setConfig({ cutout: next });
+  syncPhotoControlsUI();
+  toast(next ? '已开启智能去底 · 主体立体抠出' : '已切换原图满幅浮雕', 1800);
+});
+onEl('ppSpin', 'click', () => {
+  const next = !photoOrnaments.config.spin;
+  photoOrnaments.setConfig({ spin: next });
+  syncPhotoControlsUI();
+});
+onEl('ppLanterns', 'click', () => {
+  const pl = scene.getObjectByName('palaceLanterns');
+  if (!pl) return;
+  pl.visible = !pl.visible;
+  syncPhotoControlsUI();
+  toast(pl.visible ? '与 22 盏宫灯同辉' : '已隐藏宫灯 · 专显 3D 照片挂件', 1800);
 });
 onEl('photoInput', 'change', e => {
   handleFiles(e.target.files);
@@ -2200,6 +2180,7 @@ function setPhotoPanel(on) {
   if (!p) return;
   p.classList.toggle('show', on);
   if (on) renderPhotoPanel();
+  else updatePhotoBadge();
 }
 
 const TUNE_UI = [
@@ -2349,11 +2330,12 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 
 function hitPhoto(cx, cy) {
+  if (!photoOrnaments) return null;
   const nx = (cx / innerWidth) * 2 - 1;
   const ny = -(cy / innerHeight) * 2 + 1;
   raycaster.setFromCamera({ x: nx, y: ny }, camera);
-  const hits = raycaster.intersectObjects(photos, false);
-  return hits.length ? hits[0].object : null;
+  const hit = photoOrnaments.pickMesh(raycaster);
+  return hit ? hit.src : null;
 }
 
 // 拖拽 / 粘贴照片
@@ -2519,7 +2501,7 @@ function frame() {
   // V2：手掌力场（排斥 / 吸引 / 涡旋 / 脉冲）+ 性能 HUD
   updateField(dt);
 
-  updatePhotos(t);
+  updatePhotos(t, dt);
   tickPhotoGrab(dt);
   fireworks.update(dt);
 
@@ -2584,38 +2566,10 @@ function frame() {
 /* ============================================================
    17. 启动
    ============================================================ */
-function demoPhotos() {
-  const sets = [
-    ['寒梅', ['#2b0a14', '#a83246', '#ffdce5']],
-    ['灯会', ['#3b0d0e', '#c93c28', '#ffd88a']],
-    ['江山', ['#072624', '#268a7a', '#f0e0a8']]
-  ];
-  sets.forEach(([label, cs]) => {
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 512;
-    const g = cv.getContext('2d');
-    const lg = g.createLinearGradient(0, 0, 512, 512);
-    lg.addColorStop(0, cs[0]); lg.addColorStop(0.58, cs[1]); lg.addColorStop(1, cs[2]);
-    g.fillStyle = lg; g.fillRect(0, 0, 512, 512);
-    for (let k = 0; k < 140; k++) {
-      g.fillStyle = 'rgba(255,255,255,' + rand(0.15, 0.8) + ')';
-      g.beginPath();
-      g.arc(Math.random() * 512, Math.random() * 400, rand(0.6, 2.2), 0, 6.283);
-      g.fill();
-    }
-    g.beginPath();
-    g.moveTo(0, 430);
-    g.quadraticCurveTo(150, 320, 280, 400);
-    g.quadraticCurveTo(400, 470, 512, 350);
-    g.lineTo(512, 512); g.lineTo(0, 512); g.closePath();
-    g.fillStyle = 'rgba(255,255,255,.14)'; g.fill();
-    g.fillStyle = 'rgba(255,255,255,.88)';
-    g.font = '600 34px "Noto Serif SC", serif';
-    g.fillText(label, 42, 468);
-    const img = new Image();
-    img.onload = () => addPhoto(img, cv.toDataURL());
-    img.src = cv.toDataURL();
-  });
+async function demoPhotos() {
+  if (!photoOrnaments) return;
+  await photoOrnaments.addDemoVarieties();
+  renderPhotoPanel();
 }
 
 /* ============================================================
@@ -3044,7 +2998,7 @@ const LAYERS = () => ({
   aurora: scene.getObjectByName('aurora'),
   nebula: scene.getObjectByName('neb'),
   sky: scene.getObjectByName('sky'),
-  photos: photoGroup,
+  photos: photoOrnaments.group,
   ink: INK.points,
   fireworks: scene.getObjectByName('fw')
 });
@@ -3053,7 +3007,10 @@ function addPhotoFromFile(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
-    img.onload = () => { const ok = addPhoto(img, url); resolve(!!ok); };
+    img.onload = async () => {
+      const ok = await addPhoto(img, url, file.name ? file.name.replace(/\.[^.]+$/, '') : undefined);
+      resolve(!!ok);
+    };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('图片读取失败')); };
     img.src = url;
   });
@@ -3083,7 +3040,7 @@ const api = {
   // 快捷工具动作（供极简工坊抽屉调用）
   toggleBrush: () => setBrush(!INK.on),
   isBrushOn: () => INK.on,
-  openPhotos: () => { setPhotoPanel(true); $('photoInput')?.click(); },
+  openPhotos: () => setPhotoPanel(true),
   toggleDemo,
   isDemoOn: () => demoMode,
   share: shareLink,
@@ -3095,15 +3052,28 @@ const api = {
   // 渲染后端（WebGPU ping-pong compute / WebGL）
   backend: () => ({ mode: GPU.mode, active: GPU.active, ready: GPU.ready, error: GPU.error, readbackHz: GPU.readbackHz, gpuResident: !!GPU.fbo }),
   setBackend: setGpuBackend,
-  // 照片
-  photos: () => photos,
+  // 照片与 3D 挂饰系统
+  photos: () => photoVarietiesCompat(),
   addPhotoFile: addPhotoFromFile,
-  removePhotoAt: (i) => { const sp = photos[i]; if (sp) removePhoto(sp); },
-  togglePhotoAt: (i) => {
-    const sp = photos[i]; if (!sp) return;
-    sp.userData.hidden = !sp.userData.hidden;
-    sp.visible = !sp.userData.hidden;
-    renderPhotoPanel();
+  removePhotoAt: (i) => { photoOrnaments.removeVariety(i); renderPhotoPanel(); },
+  togglePhotoAt: (i) => { photoOrnaments.toggleVarietyHidden(i); renderPhotoPanel(); },
+  photoOrnaments: {
+    get config() { return photoOrnaments.config; },
+    setConfig: (patch) => { photoOrnaments.setConfig(patch); syncPhotoControlsUI(); },
+    varieties: () => photoOrnaments.varieties(),
+    instanceCount: () => photoOrnaments.instanceCount(),
+    addDemo: async () => { await photoOrnaments.addDemoVarieties(); renderPhotoPanel(); },
+    clearAll: () => { photoOrnaments.clearAll(); renderPhotoPanel(); },
+    setPalaceLanternsVisible: (on) => {
+      const pl = scene.getObjectByName('palaceLanterns');
+      if (pl) pl.visible = !!on;
+      syncPhotoControlsUI();
+    },
+    isPalaceLanternsVisible: () => {
+      const pl = scene.getObjectByName('palaceLanterns');
+      return !pl || pl.visible;
+    },
+    openPanel: (on) => setPhotoPanel(on === undefined ? true : !!on)
   },
   // 层级可见性
   layers: LAYERS,
@@ -3151,7 +3121,7 @@ if (/[?&]debug=1/.test(location.search)) {
   window.__xmas = {
     analyze, applyHands, handShapeTick, HANDS, S, TUNE, FX, tree: () => tree, INK,
     setShape, rebuildTree, PHOTOGRAB, SHAPE_ORDER, FINGER_SHAPE,
-    tickPhotoGrab, handTipLocal, photos: () => photos, camera,
+    tickPhotoGrab, handTipLocal, photos: () => photoVarietiesCompat(), photoOrnaments, camera,
     V2: { FIELD, FSM, gatherPreset, setStudio, updateField, glowNow }
   };
 }
@@ -3199,7 +3169,18 @@ if (lbInit) lbInit.style.width = '45%';
     S.spreadLocked = true;
     if (sp > 0.45) { S.gallery = S.galleryT = 1; }
   }
-  if (params.get('demo') === '1') setTimeout(demoPhotos, 600);
+  // 3D 照片挂件 URL 预设：?demo=1&photoStyle=relief|crystal|lantern|hologram&photoCount=24&photoCutout=1
+  const pStyle = params.get('photoStyle');
+  const pCount = parseInt(params.get('photoCount') || '', 10);
+  const pDepth = parseFloat(params.get('photoDepth') || '');
+  const pCutout = params.get('photoCutout');
+  const pPatch = {};
+  if (pStyle === 'relief' || pStyle === 'crystal' || pStyle === 'lantern' || pStyle === 'hologram') pPatch.style = pStyle;
+  if (!isNaN(pCount) && pCount > 0) { pPatch.autoCount = false; pPatch.count = clamp(pCount, 1, MAX_PHOTO_INSTANCES); }
+  if (!isNaN(pDepth)) pPatch.depth = clamp(pDepth, 0, 2);
+  if (pCutout === '1' || pCutout === 'true') pPatch.cutout = true;
+  if (Object.keys(pPatch).length) photoOrnaments.setConfig(pPatch);
+  if (params.get('demo') === '1') setTimeout(() => { void demoPhotos(); }, 400);
   if (params.get('perf') === '0') perfCheckAt = 1e9;
   const rotParam = parseFloat(params.get('rot'));
   if (!isNaN(rotParam)) S.rot = rotParam;
